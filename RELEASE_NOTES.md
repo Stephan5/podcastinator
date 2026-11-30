@@ -2,6 +2,16 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Added
+
+* **`audio download --sync` brings an earlier download up to date** rather than downloading everything again. It finds each episode among the files already there, renaming any whose name has changed since (different zero padding, renumbered, an episode number added to the title, an `-audio` suffix dropped, or failing all those, a file exactly the episode's size), downloads what's missing or a different size, and lists files no longer in the feed without touching them. `--dry-run` reports what it would do. See the README.
+
+### Fixed
+
+* **`audio download` no longer replaces a good file with a partial one** when a download fails partway: each file is written to `<name>.part` and only renamed into place once it's complete.
+
 ## 0.17.0
 
 ### Added

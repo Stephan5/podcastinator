@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -916,6 +917,112 @@ func TestAudioDownload(t *testing.T) {
 		if !strings.Contains(string(localCSV), want) {
 			t.Errorf("local.csv missing %s:\n%s", want, localCSV)
 		}
+	}
+}
+
+func TestAudioDownloadSync(t *testing.T) {
+	sizes := map[string]int{
+		"/show/001-pilot.mp3":        100,
+		"/show/002-new-episode.mp3":  200,
+		"/show/003-second.mp3":       300,
+		"/show/004-retitled.mp3":     400,
+		"/show/005-156-numbered.m4a": 500,
+		"/show/006-truncated.mp3":    600,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n, ok := sizes[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Length", fmt.Sprint(n))
+		if r.Method == http.MethodGet {
+			w.Write(make([]byte, n))
+		}
+	}))
+	defer srv.Close()
+
+	feedRoot := t.TempDir()
+	outputDir := t.TempDir()
+	var rows []string
+	for _, name := range []string{"001-pilot.mp3", "002-new-episode.mp3", "003-second.mp3", "004-retitled.mp3", "005-156-numbered.m4a", "006-truncated.mp3"} {
+		rows = append(rows, episode("Episode "+name[:3], "Sat, 29 Jun 2002 03:00:00 GMT", srv.URL+"/show/"+name))
+	}
+	writeFeed(t, feedRoot, "show", `{"title":"Show"}`, rows...)
+
+	// An earlier download, under the names the episodes had then.
+	items := filepath.Join(outputDir, "show", "items")
+	os.MkdirAll(items, 0755)
+	for name, n := range map[string]int{
+		"1-pilot.mp3":       100, // padding
+		"002-second.mp3":    300, // renumbered
+		"003-old-title.mp3": 400, // size
+		"005-numbered.m4a":  500, // title
+		"006-truncated.mp3": 10,  // wrong size: downloaded again
+		"099-removed.mp3":   7,   // not in the feed: left alone
+	} {
+		os.WriteFile(filepath.Join(items, name), make([]byte, n), 0644)
+	}
+	listing := func() map[string]int64 {
+		entries, _ := os.ReadDir(items)
+		got := map[string]int64{}
+		for _, e := range entries {
+			info, _ := e.Info()
+			got[e.Name()] = info.Size()
+		}
+		return got
+	}
+	before := listing()
+
+	out, code := run("audio", "download", "show", outputDir, "--sync", "--dry-run", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("dry run exited %d:\n%s", code, out)
+	}
+	for _, want := range []string{
+		"would rename 1-pilot.mp3 to 001-pilot.mp3 (padding)",
+		"would rename 002-second.mp3 to 003-second.mp3 (renumbered)",
+		"would rename 003-old-title.mp3 to 004-retitled.mp3 (size)",
+		"would rename 005-numbered.m4a to 005-156-numbered.m4a (title)",
+		"would download, not in items/",
+		"would download, 10 bytes here, 600 at its URL",
+		"099-removed.mp3 isn't in the feed, left alone",
+		"show: 4 to rename, 2 to download, 1 not in the feed (6 episodes)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dry run output missing %q:\n%s", want, out)
+		}
+	}
+	if got := listing(); !reflect.DeepEqual(got, before) {
+		t.Errorf("dry run changed items/: %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(outputDir, "show", "local.csv")); err == nil {
+		t.Error("dry run wrote local.csv")
+	}
+
+	out, code = run("audio", "download", "show", outputDir, "--sync", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("sync exited %d:\n%s", code, out)
+	}
+	want := map[string]int64{
+		"001-pilot.mp3": 100, "002-new-episode.mp3": 200, "003-second.mp3": 300,
+		"004-retitled.mp3": 400, "005-156-numbered.m4a": 500, "006-truncated.mp3": 600,
+		"099-removed.mp3": 7,
+	}
+	if got := listing(); !reflect.DeepEqual(got, want) {
+		t.Errorf("items/ after sync:\n got %v\nwant %v\noutput:\n%s", got, want, out)
+	}
+	localCSV, _ := os.ReadFile(filepath.Join(outputDir, "show", "local.csv"))
+	if !strings.Contains(string(localCSV), "file://items/005-156-numbered.m4a") {
+		t.Errorf("local.csv missing a renamed episode:\n%s", localCSV)
+	}
+
+	out, code = run("audio", "download", "show", outputDir, "--sync", "--feed-dir", feedRoot)
+	if code != 0 || !strings.Contains(out, "show: 1 not in the feed (6 episodes)") {
+		t.Errorf("second sync exited %d, want nothing left to do:\n%s", code, out)
+	}
+
+	if out, code := run("audio", "download", "show", outputDir, "--dry-run", "--feed-dir", feedRoot); code == 0 {
+		t.Errorf("--dry-run without --sync should fail:\n%s", out)
 	}
 }
 

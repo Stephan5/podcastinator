@@ -332,9 +332,22 @@ Compares the objects under `<prefix>/<slug>/` with the URLs in the CSV and repor
 
 ```shell
 podcastinator audio download example-show ./archive
+podcastinator audio download example-show ./archive --sync --dry-run   # report what --sync would do
+podcastinator audio download example-show ./archive --sync             # bring an earlier download up to date
 ```
 
-Downloads all episode audio to `archive/example-show/items/`, copies the feed's files alongside, and writes a `local.csv` with `file://items/<filename>` URLs.
+Downloads all episode audio to `archive/example-show/items/`, copies the feed's files alongside, and writes a `local.csv` with `file://items/<filename>` URLs. Each file is downloaded to `<name>.part` and renamed into place once complete, so a failed download never replaces a good file.
+
+`--sync` brings an earlier download up to date without downloading it all again. It sends a `HEAD` request for each episode to get its size, 8 at a time by default (`--concurrency` changes that), then finds each episode among the files already in `items/`, renaming any whose name has changed since:
+
+| Match        | Example                                                                  |
+|--------------|--------------------------------------------------------------------------|
+| `padding`    | `7-pilot.mp3` → `007-pilot.mp3`                                          |
+| `renumbered` | `105-pilot.mp3` → `104-pilot.mp3`                                        |
+| `title`      | `157-pilot.m4a` → `157-156-pilot.m4a`, `12-pilot-audio.mp3` → `12-pilot.mp3` |
+| `size`       | any file exactly the same size as the episode                            |
+
+A match is only taken when it's the only one: two files that could both be an episode are left alone. It then downloads the episodes it didn't find and any whose size differs from its URL's, retrying a failed download twice, lists files no episode matched without touching them, and writes `local.csv`. It prints a line for each episode it renames or downloads, and exits non-zero if any fail; run it again to retry.
 
 ### `publish`
 

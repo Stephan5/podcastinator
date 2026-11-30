@@ -9,9 +9,13 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/Stephan5/podcastinator/internal/feedcsv"
+	"github.com/Stephan5/podcastinator/internal/feedrss"
 	"github.com/Stephan5/podcastinator/internal/hosting"
+	"github.com/Stephan5/podcastinator/internal/localcopy"
 	"github.com/Stephan5/podcastinator/internal/s3util"
 	"github.com/Stephan5/podcastinator/internal/site"
 	"github.com/Stephan5/podcastinator/internal/urlutil"
@@ -381,7 +385,12 @@ func runAudioPrune(ctx context.Context, f feed, host *hosting.Config, del, failO
 }
 
 func newAudioDownloadCmd() *cobra.Command {
-	return &cobra.Command{
+	var (
+		sync        bool
+		dryRun      bool
+		concurrency int
+	)
+	cmd := &cobra.Command{
 		Use:   "download <feed> <dir>",
 		Short: "Download a feed's episodes for safekeeping",
 		Long: `Downloads every episode in <feed>/feed.csv to <dir>/<feed>/items/, copies the
@@ -393,9 +402,32 @@ file://items/<filename> URLs.
     feed.csv      the feed's files, copied
     local.csv     feed.csv with file:// URLs
 
+--sync brings an earlier download up to date instead of downloading it all
+again. It asks each episode's URL for its size (--concurrency at once), then
+finds each episode among the files already in items/, renaming any whose name
+has changed since:
+
+  padding     the same number and title, padded differently (7-x.mp3)
+  renumbered  the same title under another number
+  title       the same title without an episode number at its start, or an
+              -audio suffix (157-x.m4a for 157-156-x.m4a)
+  size        the same size, to the byte, as the episode
+
+A match is only taken when it's the only one. It then downloads the episodes
+it didn't find, and any whose size differs from its URL's, and lists files no
+episode matched, without touching them. --dry-run reports what it would do.
+
 Doesn't need the bucket or AWS credentials.`,
+		Example: `  podcastinator audio download example-show ./archive
+  podcastinator audio download example-show ./archive --sync --dry-run`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if dryRun && !sync {
+				return fmt.Errorf("--dry-run needs --sync")
+			}
+			if concurrency < 1 {
+				return fmt.Errorf("--concurrency must be at least 1, got %d", concurrency)
+			}
 			feedDirAbs, err := resolveFeedDir()
 			if err != nil {
 				return err
@@ -404,24 +436,48 @@ Doesn't need the bucket or AWS credentials.`,
 			if err != nil {
 				return err
 			}
+			if sync {
+				return runAudioSync(f, args[1], concurrency, dryRun)
+			}
 			return runAudioDownload(f, args[1])
 		},
 	}
+	cmd.Flags().BoolVar(&sync, "sync", false, "Bring an earlier download up to date, renaming and downloading only what's needed")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "With --sync, report what would change without changing anything")
+	cmd.Flags().IntVar(&concurrency, "concurrency", feedrss.DefaultConcurrency, "With --sync, size requests to make at once")
+	return cmd
+}
+
+// downloadDirs returns <outputDir>/<slug> and its items directory, creating
+// them unless dryRun.
+func downloadDirs(f feed, outputDir string, dryRun bool) (string, string, error) {
+	outputDirAbs, err := filepath.Abs(outputDir)
+	if err != nil {
+		return "", "", err
+	}
+	if _, err := os.Stat(outputDirAbs); err != nil {
+		return "", "", fmt.Errorf("output directory %q not found", outputDirAbs)
+	}
+	dstDir := filepath.Join(outputDirAbs, f.slug)
+	mediaDir := filepath.Join(dstDir, "items")
+	if !dryRun {
+		if err := os.MkdirAll(mediaDir, 0755); err != nil {
+			return "", "", fmt.Errorf("create media dir: %w", err)
+		}
+	}
+	return dstDir, mediaDir, nil
+}
+
+// localFilename is the name audio download gives an episode's file: the last
+// part of its URL, without the query.
+func localFilename(rec feedcsv.Record) string {
+	return filepath.Base(urlutil.StripQuery(rec.URL))
 }
 
 func runAudioDownload(f feed, outputDir string) error {
-	outputDirAbs, err := filepath.Abs(outputDir)
+	dstDir, mediaDir, err := downloadDirs(f, outputDir, false)
 	if err != nil {
 		return err
-	}
-	if _, err := os.Stat(outputDirAbs); err != nil {
-		return fmt.Errorf("output directory %q not found", outputDirAbs)
-	}
-
-	dstDir := filepath.Join(outputDirAbs, f.slug)
-	mediaDir := filepath.Join(dstDir, "items")
-	if err := os.MkdirAll(mediaDir, 0755); err != nil {
-		return fmt.Errorf("create media dir: %w", err)
 	}
 
 	fmt.Printf("Feed:        %q\n", f.slug)
@@ -433,9 +489,8 @@ func runAudioDownload(f feed, outputDir string) error {
 		return fmt.Errorf("read CSV: %w", err)
 	}
 
-	localRecords := make([]feedcsv.Record, 0, len(records))
 	for i, rec := range records {
-		filename := filepath.Base(urlutil.StripQuery(rec.URL))
+		filename := localFilename(rec)
 		if !isSupportedAudioExt(filepath.Ext(filename)) {
 			return fmt.Errorf("item %d (%q): unsupported extension in %q", i+1, rec.Title, filename)
 		}
@@ -447,14 +502,19 @@ func runAudioDownload(f feed, outputDir string) error {
 		if err := downloadFile(encodedURL, dstPath); err != nil {
 			return fmt.Errorf("download item %d (%q): %w", i+1, rec.Title, err)
 		}
-
-		localURL := "file://items/" + filename
-		fmt.Printf("  Saved to: %q → local URL: %q\n\n", dstPath, localURL)
-
-		rec.URL = localURL
-		localRecords = append(localRecords, rec)
+		fmt.Printf("  Saved to: %q → local URL: %q\n\n", dstPath, "file://items/"+filename)
 	}
 
+	if err := writeLocalCopy(f, dstDir, records); err != nil {
+		return err
+	}
+	fmt.Printf("Downloaded %d episodes to %s\n", len(records), dstDir)
+	return nil
+}
+
+// writeLocalCopy copies the feed's files to dstDir and writes local.csv,
+// with each episode's URL pointing at its file in items/.
+func writeLocalCopy(f feed, dstDir string, records []feedcsv.Record) error {
 	entries, err := os.ReadDir(f.dir)
 	if err != nil {
 		return err
@@ -467,13 +527,231 @@ func runAudioDownload(f feed, outputDir string) error {
 			fmt.Printf("Warning: could not copy %q: %v\n", entry.Name(), err)
 		}
 	}
-
+	localRecords := make([]feedcsv.Record, len(records))
+	for i, rec := range records {
+		rec.URL = "file://items/" + localFilename(rec)
+		localRecords[i] = rec
+	}
 	if err := feedcsv.Write(filepath.Join(dstDir, "local.csv"), f.cfg.DelimiterRune(), localRecords); err != nil {
 		return fmt.Errorf("write local.csv: %w", err)
 	}
-
-	fmt.Printf("Downloaded %d episodes to %s\n", len(records), dstDir)
 	return nil
+}
+
+// runAudioSync brings the download of f in outputDir up to date: renames
+// files whose names have changed, downloads what's missing or a different
+// size, and lists files no episode matched. It prints a line for each
+// episode it does something with.
+func runAudioSync(f feed, outputDir string, concurrency int, dryRun bool) error {
+	dstDir, mediaDir, err := downloadDirs(f, outputDir, dryRun)
+	if err != nil {
+		return err
+	}
+	records, err := f.records()
+	if err != nil {
+		return fmt.Errorf("read CSV: %w", err)
+	}
+
+	type episode struct {
+		num   int
+		title string
+		name  string
+		url   string
+		size  int64
+	}
+	var episodes []episode
+	seen := map[string]bool{}
+	for i, rec := range records {
+		name := localFilename(rec)
+		if !isSupportedAudioExt(filepath.Ext(name)) {
+			return fmt.Errorf("item %d (%q): unsupported extension in %q", i+1, rec.Title, name)
+		}
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		encodedURL, _ := urlutil.Encode(rec.URL)
+		episodes = append(episodes, episode{num: i + 1, title: rec.Title, name: name, url: encodedURL, size: -1})
+	}
+
+	// Each episode's size at its URL, to match by and to check against.
+	urls := make([]string, len(episodes))
+	for i, ep := range episodes {
+		urls[i] = ep.url
+	}
+	sizes, sizeErrs := headSizes(urls, concurrency)
+	for i := range episodes {
+		episodes[i].size = sizes[i]
+		if sizeErrs[i] != nil {
+			fmt.Printf("%s: episode %d, %q: couldn't get its size: %v\n", f.slug, episodes[i].num, episodes[i].title, sizeErrs[i])
+		}
+	}
+
+	haves, err := localFiles(mediaDir)
+	if err != nil {
+		return err
+	}
+	wants := make([]localcopy.File, len(episodes))
+	for i, ep := range episodes {
+		wants[i] = localcopy.File{Name: ep.name, Size: ep.size}
+	}
+	matches, extras := localcopy.Find(wants, haves)
+	localSize := map[string]int64{}
+	for _, h := range haves {
+		localSize[h.Name] = h.Size
+	}
+
+	would := ""
+	if dryRun {
+		would = "would "
+	}
+	var renamed, downloaded int
+	var failed []string
+	for _, ep := range episodes {
+		prefix := fmt.Sprintf("%s: episode %d, %q", f.slug, ep.num, ep.title)
+		dst := filepath.Join(mediaDir, ep.name)
+		m, found := matches[ep.name]
+		if found && m.How != localcopy.Exact {
+			fmt.Printf("%s: %srename %s to %s (%s)\n", prefix, would, m.Have, ep.name, m.How)
+			if !dryRun {
+				if _, err := os.Stat(dst); err == nil {
+					fmt.Printf("%s: %s is already there, left %s alone\n", prefix, ep.name, m.Have)
+					failed = append(failed, ep.name)
+					continue
+				}
+				if err := os.Rename(filepath.Join(mediaDir, m.Have), dst); err != nil {
+					fmt.Printf("%s: rename failed: %v\n", prefix, err)
+					failed = append(failed, ep.name)
+					continue
+				}
+			}
+			renamed++
+		}
+
+		var why string
+		switch {
+		case !found:
+			why = "not in items/"
+		case ep.size >= 0 && localSize[m.Have] != ep.size:
+			why = fmt.Sprintf("%d bytes here, %d at its URL", localSize[m.Have], ep.size)
+		default:
+			continue
+		}
+		fmt.Printf("%s: %sdownload, %s\n", prefix, would, why)
+		if dryRun {
+			downloaded++
+			continue
+		}
+		if err := downloadFileRetrying(ep.url, dst); err != nil {
+			fmt.Printf("%s: download failed: %v\n", prefix, err)
+			failed = append(failed, ep.name)
+			continue
+		}
+		downloaded++
+	}
+	for _, name := range extras {
+		fmt.Printf("%s: %s isn't in the feed, left alone\n", f.slug, name)
+	}
+
+	if !dryRun {
+		if err := writeLocalCopy(f, dstDir, records); err != nil {
+			return err
+		}
+	}
+
+	renamedFmt, downloadedFmt := "%d renamed", "%d downloaded"
+	if dryRun {
+		renamedFmt, downloadedFmt = "%d to rename", "%d to download"
+	}
+	var parts []string
+	if renamed > 0 {
+		parts = append(parts, fmt.Sprintf(renamedFmt, renamed))
+	}
+	if downloaded > 0 {
+		parts = append(parts, fmt.Sprintf(downloadedFmt, downloaded))
+	}
+	if len(extras) > 0 {
+		parts = append(parts, fmt.Sprintf("%d not in the feed", len(extras)))
+	}
+	if len(parts) == 0 {
+		fmt.Printf("%s: up to date (%d episodes)\n", f.slug, len(episodes))
+	} else {
+		fmt.Printf("%s: %s (%d episodes)\n", f.slug, strings.Join(parts, ", "), len(episodes))
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%s: %d episode(s) failed; run it again to retry", f.slug, len(failed))
+	}
+	return nil
+}
+
+// localFiles lists the files in dir with their sizes, leaving out dotfiles
+// and partial downloads. A dir that doesn't exist has none.
+func localFiles(dir string) ([]localcopy.File, error) {
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var files []localcopy.File
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() || strings.HasPrefix(name, ".") || strings.HasSuffix(name, partSuffix) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, localcopy.File{Name: name, Size: info.Size()})
+	}
+	return files, nil
+}
+
+// headSizes asks each URL for its size, concurrency at once. A URL that
+// fails, or gives no Content-Length, gets -1.
+func headSizes(urls []string, concurrency int) ([]int64, []error) {
+	sizes := make([]int64, len(urls))
+	errs := make([]error, len(urls))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < concurrency; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				sizes[i], errs[i] = s3util.HeadSize(urls[i])
+				if errs[i] != nil {
+					sizes[i] = -1
+				}
+			}
+		}()
+	}
+	for i := range urls {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	return sizes, errs
+}
+
+// partSuffix marks a download in progress, renamed into place when complete
+// so a failed download never replaces a good file.
+const partSuffix = ".part"
+
+// downloadFileRetrying is downloadFile, tried up to three times.
+func downloadFileRetrying(url, dstPath string) error {
+	var err error
+	for attempt := 1; attempt <= 3; attempt++ {
+		if err = downloadFile(url, dstPath); err == nil {
+			return nil
+		}
+		if attempt < 3 {
+			time.Sleep(time.Duration(attempt) * 2 * time.Second)
+		}
+	}
+	return err
 }
 
 func downloadFile(url, dstPath string) error {
@@ -486,13 +764,23 @@ func downloadFile(url, dstPath string) error {
 	if resp.StatusCode >= 400 {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	out, err := os.Create(dstPath)
+	part := dstPath + partSuffix
+	out, err := os.Create(part)
 	if err != nil {
 		return err
 	}
-	defer out.Close()
-	_, err = io.Copy(out, resp.Body)
-	return err
+	n, err := io.Copy(out, resp.Body)
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil && resp.ContentLength >= 0 && n != resp.ContentLength {
+		err = fmt.Errorf("got %d of %d bytes", n, resp.ContentLength)
+	}
+	if err != nil {
+		os.Remove(part)
+		return err
+	}
+	return os.Rename(part, dstPath)
 }
 
 func copyFile(src, dst string) error {
