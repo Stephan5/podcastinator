@@ -188,13 +188,13 @@ func printHeading(name string) {
 }
 
 // ensureGUIDs gives every episode in f's CSV a GUID, writing the CSV back if
-// any were missing. An episode already in feed.xml keeps the GUID it was
+// any were missing, and returns how many it gave one. An episode already in feed.xml keeps the GUID it was
 // published with, which before the guid column was its URL, so podcast apps
 // don't see it as new; any other episode gets a new UUID.
-func ensureGUIDs(f feed) error {
+func ensureGUIDs(f feed) (int, error) {
 	records, err := f.records()
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	var published map[string]string // encoded enclosure URL → GUID
@@ -205,7 +205,7 @@ func ensureGUIDs(f feed) error {
 		}
 		if published == nil {
 			if published, err = publishedGUIDs(f); err != nil {
-				return err
+				return 0, err
 			}
 		}
 		encoded, _ := urlutil.Encode(records[i].URL)
@@ -217,14 +217,12 @@ func ensureGUIDs(f feed) error {
 		missing++
 	}
 	if missing == 0 {
-		return nil
+		return 0, nil
 	}
-
 	if err := feedcsv.Write(f.csvPath(), f.cfg.DelimiterRune(), records); err != nil {
-		return err
+		return 0, err
 	}
-	fmt.Printf("Gave %d episode(s) a GUID in %s.\n\n", missing, csvFilename)
-	return nil
+	return missing, nil
 }
 
 // publishedGUIDs maps the episodes in f's existing feed.xml, by enclosure

@@ -2,6 +2,13 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Changed
+
+* **`build` prints a line per feed rather than every episode**: `myshow: wrote myshow/feed.xml (42 episodes)`, `myshow: no changes (42 episodes)` or `myshow: skipped, no feed.csv`, plus a line when it gives episodes GUIDs. `--verbose` (`-v`) brings back the show's details and each episode's title, date, URL and length. `update --build` takes `--verbose` too.
+* **`audio upload` only prints the episodes it does something with**: `myshow: episode 42, "Title": downloading and uploading to S3`, then `myshow: updated 1 episode(s) in feed.csv` or `myshow: nothing to upload`. Episodes already at their destination aren't listed. `--verbose` brings back the bucket details and every episode's source and destination URLs, skipped ones included. `update --build` uploads the same way, and its `--verbose` covers both steps.
+
 ## 0.16.0
 
 ### Fixed
