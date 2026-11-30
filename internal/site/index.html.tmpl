@@ -28,12 +28,11 @@ a { color: inherit; }
 .mono { font-family: 'DM Mono', ui-monospace, monospace; }
 
 .wrap { max-width: 1240px; margin: 0 auto; padding: 48px max(24px, env(safe-area-inset-right)) 64px max(24px, env(safe-area-inset-left)); }
-.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-bottom: 24px; margin-bottom: 40px; border-bottom: 1px solid var(--line); }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding-bottom: 24px; margin-bottom: 40px; border-bottom: 1px solid var(--line); }
 h1 { margin: 0; display: flex; align-items: center; gap: 14px; font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; }
 .brand { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .tagline { margin: 0; max-width: 560px; font-size: 17px; line-height: 1.5; color: var(--muted); text-wrap: balance; }
-/* The cassette carries the summary on its label. */
-.tape { flex: none; display: block; width: 200px; height: auto; }
+.summary { margin: 0; font-size: 13px; color: var(--muted); }
 
 .layout { display: flex; align-items: flex-start; gap: 40px; }
 .shows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 40px; }
@@ -91,7 +90,10 @@ h1 { margin: 0; display: flex; align-items: center; gap: 14px; font-size: 40px; 
 .website { align-self: flex-start; font-size: 14px; color: var(--muted); }
 .website:hover { color: var(--amber); }
 
-footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; color: var(--muted); }
+footer { display: flex; align-items: flex-start; gap: 16px 48px; margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; color: var(--muted); }
+.sign { flex: none; display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; color: var(--text); }
+.sign svg { flex: none; width: 24px; height: 24px; color: var(--amber); }
+.fine { margin: 0; max-width: 640px; }
 
 @media (max-width: 899px) {
   .wrap { padding: 40px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left)); }
@@ -99,7 +101,8 @@ footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
   h1 { font-size: 34px; gap: 12px; }
   .brand { gap: 10px; }
   .tagline { font-size: 15px; }
-  .tape { width: 160px; margin-top: 8px; }
+  .summary { font-size: 12px; }
+  footer { flex-direction: column; gap: 14px; }
   .layout { display: block; }
   .shows { gap: 28px; }
   .label { font-size: 12px; margin-bottom: 12px; }
@@ -140,14 +143,7 @@ body.locked { overflow: hidden; }
 <p class="tagline">{{.}}</p>
 {{- end}}
 </div>
-<svg class="tape" viewBox="0 0 220 140" width="220" height="140" role="img" aria-label="{{.Summary}}">
-<rect x="2" y="2" width="216" height="136" rx="12" fill="#16181d" stroke="#3f444e" stroke-width="2"/><circle cx="12" cy="12" r="2.4" fill="#3f444e"/><circle cx="208" cy="12" r="2.4" fill="#3f444e"/><circle cx="12" cy="128" r="2.4" fill="#3f444e"/><circle cx="208" cy="128" r="2.4" fill="#3f444e"/>
-<rect x="16" y="14" width="188" height="80" rx="6" fill="#fbbf24"/><path d="M16 34V20a6 6 0 0 1 6-6h176a6 6 0 0 1 6 6v14z" fill="#fcd34d"/>
-<text class="summary" x="110" y="28.5" text-anchor="middle" font-family="'DM Mono', ui-monospace, monospace" font-size="11.5" fill="#0c0d10">{{.Summary}}</text>
-<rect x="52" y="44" width="116" height="38" rx="19" fill="#0c0d10"/><rect x="94" y="52" width="32" height="22" rx="2" fill="#2a2214"/>
-<circle cx="78" cy="63" r="13" fill="#2a2214"/><circle cx="78" cy="63" r="8" fill="none" stroke="#fbbf24" stroke-width="2"/><rect x="76.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(0 78 63)"/><rect x="76.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(60 78 63)"/><rect x="76.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(120 78 63)"/><rect x="76.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(180 78 63)"/><rect x="76.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(240 78 63)"/><rect x="76.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(300 78 63)"/><circle cx="142" cy="63" r="13" fill="#2a2214"/><circle cx="142" cy="63" r="8" fill="none" stroke="#fbbf24" stroke-width="2"/><rect x="140.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(0 142 63)"/><rect x="140.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(60 142 63)"/><rect x="140.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(120 142 63)"/><rect x="140.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(180 142 63)"/><rect x="140.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(240 142 63)"/><rect x="140.8" y="54" width="2.4" height="3.4" fill="#fbbf24" transform="rotate(300 142 63)"/>
-<path d="M52 138l10-26h96l10 26" fill="#22252c" stroke="#3f444e" stroke-width="2" stroke-linejoin="round"/><circle cx="78" cy="125" r="3.2" fill="#0c0d10"/><circle cx="96" cy="125" r="2.2" fill="#0c0d10"/><circle cx="124" cy="125" r="2.2" fill="#0c0d10"/><circle cx="142" cy="125" r="3.2" fill="#0c0d10"/>
-</svg>
+<p class="summary mono">{{.Summary}}</p>
 </header>
 
 <div class="layout">
@@ -237,7 +233,10 @@ body.locked { overflow: hidden; }
 </dialog>
 </div>
 
-<footer>Any podcast app that can add a show by its URL can follow these feeds: copy the URL and look for “Add by URL” or “Follow a show by URL”.</footer>
+<footer>
+<div class="sign"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="26" height="18" rx="3.5" stroke-width="2.6"/><circle cx="11" cy="14.5" r="3" stroke-width="2.2"/><circle cx="21" cy="14.5" r="3" stroke-width="2.2"/><path d="M11 11.5h10M7.5 25l1.8-3.6h13.4l1.8 3.6" stroke-width="2.2"/></svg>{{.Title}}</div>
+<p class="fine">Any podcast app that can add a show by its URL can follow these feeds: copy the URL and look for “Add by URL” or “Follow a show by URL”.</p>
+</footer>
 </div>
 
 <script>
