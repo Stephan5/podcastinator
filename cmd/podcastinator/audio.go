@@ -547,6 +547,15 @@ func runAudioSync(f feed, outputDir string, concurrency int, dryRun bool) error 
 	if err != nil {
 		return err
 	}
+	if _, err := os.Stat(mediaDir); os.IsNotExist(err) || isEmptyDir(mediaDir) {
+		// <dir> is the folder holding each feed's folder: given the feed's
+		// own folder, sync would find nothing and download it all again.
+		if filepath.Base(filepath.Dir(dstDir)) == f.slug {
+			return fmt.Errorf("%s: nothing at %s; <dir> is the folder holding %s/, so try %s",
+				f.slug, mediaDir, f.slug, filepath.Dir(filepath.Dir(dstDir)))
+		}
+		fmt.Printf("%s: no earlier download at %s, so every episode will be downloaded\n", f.slug, mediaDir)
+	}
 	records, err := f.records()
 	if err != nil {
 		return fmt.Errorf("read CSV: %w", err)
@@ -682,6 +691,12 @@ func runAudioSync(f feed, outputDir string, concurrency int, dryRun bool) error 
 		return fmt.Errorf("%s: %d episode(s) failed; run it again to retry", f.slug, len(failed))
 	}
 	return nil
+}
+
+// isEmptyDir reports whether dir holds no files but dotfiles.
+func isEmptyDir(dir string) bool {
+	files, err := localFiles(dir)
+	return err == nil && len(files) == 0
 }
 
 // localFiles lists the files in dir with their sizes, leaving out dotfiles

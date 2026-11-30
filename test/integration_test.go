@@ -1021,6 +1021,12 @@ func TestAudioDownloadSync(t *testing.T) {
 		t.Errorf("second sync exited %d, want nothing left to do:\n%s", code, out)
 	}
 
+	// Given the feed's own folder rather than the one holding it.
+	out, code = run("audio", "download", "show", filepath.Join(outputDir, "show"), "--sync", "--dry-run", "--feed-dir", feedRoot)
+	if code == 0 || !strings.Contains(out, "<dir> is the folder holding show/, so try "+outputDir) {
+		t.Errorf("sync into the feed's own folder exited %d, want a pointer to its parent:\n%s", code, out)
+	}
+
 	if out, code := run("audio", "download", "show", outputDir, "--dry-run", "--feed-dir", feedRoot); code == 0 {
 		t.Errorf("--dry-run without --sync should fail:\n%s", out)
 	}
