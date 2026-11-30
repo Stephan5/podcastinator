@@ -118,7 +118,8 @@ To serve everything from your own domain, map it straight onto the bucket root s
    - Alternate domain name: your domain, with the certificate from step 1.
    - Viewer protocol policy: redirect HTTP to HTTPS.
    - Cache policy `CachingOptimized`. It honours each object's `Cache-Control`, which `publish` sets to 5 minutes for feeds and a day for cover art, so they need no invalidations. Episode audio has no `Cache-Control`, so CloudFront keeps it for its default of a day; if you replace an episode's file or change its metadata, invalidate its path.
-   - Default root object `index.html` if you publish the [index page](#index-page), otherwise none. Either way, no custom error responses, so a missing feed is a 404 rather than an HTML page podcast apps choke on. (The default root object only applies to `/`.)
+   - Default root object `index.html`, whether or not you publish the [index page](#index-page). Without one, a request for `/` goes to the bucket itself, and because the policy below lets CloudFront list the bucket, S3 answers with a list of every object in it. With no page, `/` is just a 404.
+   - No custom error responses, so a missing feed is a 404 rather than an HTML page podcast apps choke on.
 3. Give the bucket a policy that only lets the distribution read it:
 
    ```json
@@ -138,7 +139,7 @@ To serve everything from your own domain, map it straight onto the bucket root s
    }
    ```
 
-   `s3:ListBucket` is what makes a missing file a 404 rather than a 403. Then turn on all four Block Public Access settings for the bucket.
+   `s3:ListBucket` is what makes a missing file a 404 rather than a 403. It's also what lets `/` list the bucket if the distribution has no default root object; if you can't set one, drop `s3:ListBucket` and the bucket's ARN from this policy and live with 403s. Then turn on all four Block Public Access settings for the bucket.
 4. Point a DNS record for the domain at the distribution.
 
 Then set `public_url` to `https://<domain>`. `publish` checks that a feed it uploaded is reachable at `<public_url>/<feed>/feed.xml`, so a broken domain shows up there rather than in podcast apps.
