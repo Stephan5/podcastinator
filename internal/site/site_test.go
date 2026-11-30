@@ -31,13 +31,13 @@ func TestLoadRequiresTitle(t *testing.T) {
 
 func TestLoad(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, site.Filename), []byte(`{"title": " Off Air "}`), 0644)
+	os.WriteFile(filepath.Join(dir, site.Filename), []byte(`{"title": " Karl's Feeds "}`), 0644)
 	cfg, err := site.Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Title != "Off Air" {
-		t.Errorf("title = %q, want %q", cfg.Title, "Off Air")
+	if cfg.Title != "Karl's Feeds" {
+		t.Errorf("title = %q, want %q", cfg.Title, "Karl's Feeds")
 	}
 }
 
@@ -51,7 +51,7 @@ func date(s string) time.Time {
 
 func render(t *testing.T, shows ...site.Show) string {
 	t.Helper()
-	out, err := site.Render(site.Config{Title: "Off <Air>"}, shows)
+	out, err := site.Render(site.Config{Title: "Karl's <Feeds>"}, shows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestRenderPage(t *testing.T) {
 
 	for _, want := range []string{
 		`<meta name="robots" content="noindex, nofollow">`,
-		`<title>Off &lt;Air&gt;</title>`,
+		`<title>Karl&#39;s &lt;Feeds&gt;</title>`,
 		`2 shows · 1,235 episodes`,
 		`Adam&#39;s &lt;Show&gt;`,
 		`Radio &amp; that`,

@@ -1398,7 +1398,7 @@ func TestSiteWritesPreview(t *testing.T) {
 	audio := audioServer(t)
 	feedRoot := t.TempDir()
 	writeHosting(t, feedRoot)
-	os.WriteFile(filepath.Join(feedRoot, "site.json"), []byte(`{"title":"Off Air"}`), 0644)
+	os.WriteFile(filepath.Join(feedRoot, "site.json"), []byte(`{"title":"Karl's Feeds"}`), 0644)
 
 	goodDir := writeFeed(t, feedRoot, "good-show", `{"title":"Good Show","author":"Someone"}`,
 		episode("Ep1", "Sat, 29 Jun 2002 03:00:00 GMT", audio+"/ep1.mp3"),
@@ -1427,7 +1427,7 @@ func TestSiteWritesPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"<title>Off Air</title>",
+		"<title>Karl&#39;s Feeds</title>",
 		`content="noindex, nofollow"`,
 		"2 shows · 3 episodes",
 		"2 episodes · 2002–2009 · latest 6 Jul 2009",
@@ -1488,7 +1488,7 @@ func TestPublishUploadsSite(t *testing.T) {
 	cdn := fakeCDN(t, bucket)
 	writeHostedFeed(t, feedRoot, "hosted-show", bucket, prefix, cdn.URL)
 	writeCover(t, filepath.Join(feedRoot, "hosted-show"), 600, 600)
-	os.WriteFile(filepath.Join(feedRoot, "site.json"), []byte(`{"title":"Off Air"}`), 0644)
+	os.WriteFile(filepath.Join(feedRoot, "site.json"), []byte(`{"title":"Karl's Feeds"}`), 0644)
 
 	out, code := run("publish", "--feed-dir", feedRoot)
 	if code != 0 {
