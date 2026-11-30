@@ -33,7 +33,8 @@ which only writes feeds and cover art.`,
 }
 
 func newAudioUploadCmd() *cobra.Command {
-	return &cobra.Command{
+	var verbose bool
+	cmd := &cobra.Command{
 		Use:   "upload <feed>",
 		Short: "Copy a feed's episodes into the bucket and point its CSV at them",
 		Long: `Uploads each episode in <feed>/feed.csv to <prefix>/<feed>/ in the bucket,
@@ -48,7 +49,11 @@ are under public_url from hosting.json.
 
 Episodes keep their GUIDs, so subscribers don't see moved episodes as new.
 The CSV is saved after each episode, so a failed run can be resumed by
-running it again. Run build afterwards.`,
+running it again. Run build afterwards.
+
+Prints a line for each episode it uploads, moves or repoints; --verbose also
+prints the bucket and every episode's source and destination, including those
+already in place.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			feedDirAbs, err := resolveFeedDir()
@@ -63,41 +68,56 @@ running it again. Run build afterwards.`,
 			if err != nil {
 				return err
 			}
-			return runAudioUpload(cmd.Context(), f, host)
+			updated, err := runAudioUpload(cmd.Context(), f, host, verbose)
+			if err != nil {
+				return err
+			}
+			if updated > 0 {
+				fmt.Printf("Run podcastinator build %s next.\n", f.slug)
+			}
+			return nil
 		},
 	}
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every episode, including those already in the bucket")
+	return cmd
 }
 
-func runAudioUpload(ctx context.Context, f feed, host *hosting.Config) error {
+// runAudioUpload uploads f's audio to the bucket and returns how many episodes'
+// URLs it changed in feed.csv. It prints a line for each episode it does
+// something with; verbose prints every episode in full.
+func runAudioUpload(ctx context.Context, f feed, host *hosting.Config, verbose bool) (int, error) {
 	bucket, region := host.Bucket, host.Region
 	keyRoot := host.KeyRoot(f.slug)
 	baseHTTPDst := host.BaseURL() + "/" + keyRoot
 
 	// Fix each episode's GUID before its URL changes.
 	if assigned, err := ensureGUIDs(f); err != nil {
-		return err
+		return 0, err
 	} else if assigned > 0 {
-		fmt.Printf("Gave %d episode(s) a GUID in %s.\n\n", assigned, csvFilename)
+		fmt.Printf("%s: gave %d episode(s) a GUID in %s\n", f.slug, assigned, csvFilename)
 	}
 	records, err := f.records()
 	if err != nil {
-		return fmt.Errorf("read CSV: %w", err)
+		return 0, fmt.Errorf("read CSV: %w", err)
 	}
 
 	itemCount := len(records)
 	paddingWidth := len(fmt.Sprintf("%d", itemCount))
 
-	fmt.Printf("Feed:          %q\n", f.slug)
-	fmt.Printf("Bucket:        %q\n", bucket)
-	fmt.Printf("Region:        %q\n", region)
-	fmt.Printf("Key root:      %q\n", keyRoot)
-	fmt.Printf("Episodes:      %d\n\n", itemCount)
+	if verbose {
+		fmt.Printf("Feed:          %q\n", f.slug)
+		fmt.Printf("Bucket:        %q\n", bucket)
+		fmt.Printf("Region:        %q\n", region)
+		fmt.Printf("Key root:      %q\n", keyRoot)
+		fmt.Printf("Episodes:      %d\n\n", itemCount)
+	}
 
 	s3Client, err := s3util.New(ctx, region)
 	if err != nil {
-		return err
+		return 0, err
 	}
 
+	updated := 0
 	for i, rec := range records {
 		num := i + 1
 		paddedNum := fmt.Sprintf("%0*d", paddingWidth, num)
@@ -108,7 +128,7 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config) error {
 
 		ext := filepath.Ext(filename)
 		if !isSupportedAudioExt(ext) {
-			return fmt.Errorf("item %d (%q): unsupported extension %q in %q", num, rec.Title, ext, filename)
+			return 0, fmt.Errorf("item %d (%q): unsupported extension %q in %q", num, rec.Title, ext, filename)
 		}
 
 		slug := urlutil.Slugify(fmt.Sprintf("%s-%s", paddedNum, rec.Title))
@@ -117,11 +137,22 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config) error {
 		httpDstURL, _ := urlutil.Encode(baseHTTPDst + dstFilename)
 		s3DstURL := "s3://" + bucket + "/" + dstKey
 
-		fmt.Printf("Item %d: %q\n", num, rec.Title)
-		fmt.Printf("  Src URL: %q\n", srcURL)
-		fmt.Printf("  Dst URL: %q\n", httpDstURL)
-		fmt.Printf("  Dst S3:  %q\n", s3DstURL)
-		fmt.Printf("  File:    %q\n", dstFilename)
+		if verbose {
+			fmt.Printf("Item %d: %q\n", num, rec.Title)
+			fmt.Printf("  Src URL: %q\n", srcURL)
+			fmt.Printf("  Dst URL: %q\n", httpDstURL)
+			fmt.Printf("  Dst S3:  %q\n", s3DstURL)
+			fmt.Printf("  File:    %q\n", dstFilename)
+		}
+		// action says what's being done with the episode: under its details
+		// when verbose, else on a line of its own.
+		action := func(what string) {
+			if verbose {
+				fmt.Printf("  → %s\n", what)
+			} else {
+				fmt.Printf("%s: episode %d, %q: %s\n", f.slug, num, rec.Title, what)
+			}
+		}
 
 		encodedSrc, _ := urlutil.Encode(srcURL)
 
@@ -130,28 +161,30 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config) error {
 
 		switch {
 		case encodedSrc == httpDstURL:
-			fmt.Println("  → Already at destination. Skipping.")
+			if verbose {
+				fmt.Println("  → already at its destination, skipping")
+			}
 			newURL = encodedSrc
 
 		case inBucket && srcKey == dstKey:
 			// Uploaded when audio was served from its S3 URL.
-			fmt.Println("  → Already in bucket. Pointing at its public URL.")
+			action("already in the bucket, pointing at its public URL")
 			if err := s3util.ValidateURL(httpDstURL); err != nil {
-				return fmt.Errorf("validate public URL %s: %w", httpDstURL, err)
+				return 0, fmt.Errorf("validate public URL %s: %w", httpDstURL, err)
 			}
 			newURL = httpDstURL
 
 		case inBucket:
-			fmt.Println("  → Already in bucket, moving to new location")
+			action("already in the bucket, moving it to its destination")
 			if err := s3util.ValidateURL(encodedSrc); err != nil {
-				return fmt.Errorf("validate src URL %s: %w", encodedSrc, err)
+				return 0, fmt.Errorf("validate src URL %s: %w", encodedSrc, err)
 			}
 			if err := s3Client.Move(ctx, bucket, srcKey, bucket, dstKey); err != nil {
-				fmt.Printf("  Warning: move failed: %v. Keeping original URL.\n", err)
+				fmt.Printf("  Warning: move failed: %v. Keeping its original URL.\n", err)
 				newURL = encodedSrc
 			} else {
 				if err := s3util.ValidateURL(httpDstURL); err != nil {
-					return fmt.Errorf("validate dst URL after move: %w", err)
+					return 0, fmt.Errorf("validate dst URL after move: %w", err)
 				}
 				newURL = httpDstURL
 			}
@@ -159,63 +192,70 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config) error {
 		case isHTTPURL(srcURL):
 			srcSize, err := s3util.HeadSize(encodedSrc)
 			if err != nil {
-				return fmt.Errorf("validate src URL %s: %w", encodedSrc, err)
+				return 0, fmt.Errorf("validate src URL %s: %w", encodedSrc, err)
 			}
 			dstSize, err := s3Client.Size(ctx, bucket, dstKey)
 			if err != nil {
-				return err
+				return 0, err
 			}
 			// Uploaded by an earlier run that stopped before rewriting the CSV.
 			if dstSize > 0 && (srcSize < 0 || srcSize == dstSize) {
-				fmt.Println("  → Remote URL, already uploaded to S3. Pointing at it.")
+				action("already uploaded to S3 by an earlier run, pointing at it")
 			} else {
-				fmt.Println("  → Remote URL, downloading and uploading to S3")
+				action("downloading and uploading to S3")
 				if err := s3Client.DownloadAndUpload(ctx, encodedSrc, bucket, dstKey, audioContentType(ext)); err != nil {
-					return fmt.Errorf("download+upload item %d: %w", num, err)
+					return 0, fmt.Errorf("download+upload item %d: %w", num, err)
 				}
 			}
 			if err := s3util.ValidateURL(httpDstURL); err != nil {
-				return fmt.Errorf("validate dst URL after upload: %w", err)
+				return 0, fmt.Errorf("validate dst URL after upload: %w", err)
 			}
 			newURL = httpDstURL
 
 		case strings.HasPrefix(srcURL, "file://"):
-			fmt.Println("  → Local file URL, uploading to S3")
+			action("uploading the local file to S3")
 			localPath := strings.TrimPrefix(srcURL, "file://")
 			if !filepath.IsAbs(localPath) {
 				localPath = filepath.Join(f.dir, localPath)
 			}
 			if err := uploadFile(ctx, s3Client, localPath, bucket, dstKey, audioContentType(ext)); err != nil {
-				return err
+				return 0, err
 			}
 			if err := s3util.ValidateURL(httpDstURL); err != nil {
-				return fmt.Errorf("validate dst URL after upload: %w", err)
+				return 0, fmt.Errorf("validate dst URL after upload: %w", err)
 			}
 			newURL = httpDstURL
 
 		default:
-			return fmt.Errorf("item %d: unknown URL scheme: %q", num, srcURL)
+			return 0, fmt.Errorf("item %d: unknown URL scheme: %q", num, srcURL)
 		}
 
-		fmt.Printf("  → New URL: %q\n\n", newURL)
+		if verbose {
+			fmt.Printf("  → New URL: %q\n\n", newURL)
+		}
 		if newURL == srcURL {
 			continue
 		}
+		updated++
 		// Saved after every episode, so a run that fails partway keeps what it uploaded.
 		records[i].URL = newURL
 		if err := feedcsv.Write(f.csvPath(), f.cfg.DelimiterRune(), records); err != nil {
-			return fmt.Errorf("write updated CSV: %w", err)
+			return 0, fmt.Errorf("write updated CSV: %w", err)
 		}
 	}
 
 	for _, rec := range records {
 		if isHTTPURL(rec.URL) && !strings.HasPrefix(rec.URL, baseHTTPDst) {
-			fmt.Printf("Warning: not fully self-hosted: %q\n", rec.URL)
+			fmt.Printf("Warning: %s: not fully self-hosted: %q\n", f.slug, rec.URL)
 		}
 	}
 
-	fmt.Printf("Updated %s. Run podcastinator build %s next.\n", f.csvPath(), f.slug)
-	return nil
+	if updated == 0 {
+		fmt.Printf("%s: nothing to upload\n", f.slug)
+	} else {
+		fmt.Printf("%s: updated %d episode(s) in %s\n", f.slug, updated, csvFilename)
+	}
+	return updated, nil
 }
 
 func uploadFile(ctx context.Context, client *s3util.Client, path, bucket, key, contentType string) error {

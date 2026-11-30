@@ -942,7 +942,7 @@ func TestAudioUploadDstURLHasSlashBetweenBucketAndKey(t *testing.T) {
 		episode("Episode 1", "Sat, 29 Jun 2002 03:00:00 GMT",
 			fmt.Sprintf("https://s3.%s.amazonaws.com/%s/my-show/01-episode-1.mp3", region, bucket)))
 
-	out, _ := run("audio", "upload", "my-show", "--feed-dir", feedRoot)
+	out, _ := run("audio", "upload", "my-show", "--verbose", "--feed-dir", feedRoot)
 
 	wantURLFragment := fmt.Sprintf("amazonaws.com/%s/my-show/", bucket)
 	if !strings.Contains(out, wantURLFragment) {
@@ -976,7 +976,7 @@ func TestAudioUploadPointsAtPublicURL(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("audio upload exited %d:\n%s", code, out)
 	}
-	if !strings.Contains(out, "Already in bucket. Pointing at its public URL.") {
+	if !strings.Contains(out, `my-show: episode 1, "Episode 1": already in the bucket, pointing at its public URL`) {
 		t.Errorf("expected the episode to be pointed at its public URL:\n%s", out)
 	}
 	csv, _ := os.ReadFile(filepath.Join(feedRoot, "my-show", "feed.csv"))
@@ -988,10 +988,14 @@ func TestAudioUploadPointsAtPublicURL(t *testing.T) {
 		t.Errorf("requests to the public URL: %v", heads)
 	}
 
-	// Running it again finds it at its destination.
+	// Running it again finds it at its destination, and only says so with --verbose.
 	out, code = run("audio", "upload", "my-show", "--feed-dir", feedRoot)
-	if code != 0 || !strings.Contains(out, "Already at destination. Skipping.") {
-		t.Errorf("expected a second upload to skip the episode, exit %d:\n%s", code, out)
+	if code != 0 || strings.Contains(out, "Episode 1") || !strings.Contains(out, "my-show: nothing to upload") {
+		t.Errorf("expected a second upload to skip the episode quietly, exit %d:\n%s", code, out)
+	}
+	out, code = run("audio", "upload", "my-show", "--verbose", "--feed-dir", feedRoot)
+	if code != 0 || !strings.Contains(out, "already at its destination, skipping") {
+		t.Errorf("expected --verbose to list the skipped episode, exit %d:\n%s", code, out)
 	}
 }
 
@@ -1380,7 +1384,7 @@ func TestUpdateBuildUploadsHostedFeed(t *testing.T) {
 
 	items = append([]string{sourceItem(srv.URL, "Episode Two", "Tue, 02 Jan 2024 09:00:00 GMT", "")}, items...)
 	out, code := run("update", "bill-ben", "--build", "--feed-dir", feedRoot)
-	if code != 0 || !strings.Contains(out, "Uploading audio: bill-ben") || !strings.Contains(out, "bill-ben: wrote bill-ben/feed.xml") {
+	if code != 0 || !strings.Contains(out, `bill-ben: episode 2, "Episode Two": downloading and uploading to S3`) || !strings.Contains(out, "bill-ben: wrote bill-ben/feed.xml") {
 		t.Fatalf("update --build exited %d:\n%s", code, out)
 	}
 	csv, _ := os.ReadFile(filepath.Join(feedRoot, "bill-ben", "feed.csv"))

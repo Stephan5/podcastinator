@@ -151,7 +151,8 @@ would, which needs AWS credentials that can write audio; a feed that doesn't
 keeps its source URLs. Then any feed whose feed.xml is out of date is built.
 Both steps pick up where an earlier run that failed left off, even when there
 are no new episodes. Without --build, run "audio upload" and build yourself.
---verbose prints every episode as it's built, as "build --verbose" does.
+--verbose prints every episode as it's uploaded and built, as "audio upload
+--verbose" and "build --verbose" do.
 
 Examples:
   podcastinator update
@@ -191,7 +192,7 @@ Examples:
 
 	cmd.Flags().BoolVar(&build, "build", false, "Also upload new episodes' audio, for feeds that host theirs, and build")
 	cmd.Flags().IntVar(&concurrency, "concurrency", feedrss.DefaultConcurrency, "HEAD requests to make at once when building")
-	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every episode when building, not just a line per feed")
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every episode when uploading and building")
 	return cmd
 }
 
@@ -208,9 +209,11 @@ func uploadAndBuild(ctx context.Context, feedDirAbs string, f feed, concurrency 
 			return err
 		}
 		if hosted := hostedCount(host, f, records); hosted > 0 && hosted < len(records) {
-			fmt.Println()
-			printHeading("Uploading audio: " + f.slug)
-			if err := runAudioUpload(ctx, f, host); err != nil {
+			if verbose {
+				fmt.Println()
+				printHeading("Uploading audio: " + f.slug)
+			}
+			if _, err := runAudioUpload(ctx, f, host, verbose); err != nil {
 				return err
 			}
 		}
