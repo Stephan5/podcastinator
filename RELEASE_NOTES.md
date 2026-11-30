@@ -4,10 +4,18 @@ Newest first. A release's description on GitHub is its section here.
 
 ## Unreleased
 
+### Added
+
+* **Favourites on the index page.** `site.json` takes an optional `"favourites"`, a list of feed directory names, shown first as cards in that order. A name that isn't a feed stops `publish`.
+
 ### Changed
 
 * **`build` prints a line per feed rather than every episode**: `myshow: wrote myshow/feed.xml (42 episodes)`, `myshow: no changes (42 episodes)` or `myshow: skipped, no feed.csv`, plus a line when it gives episodes GUIDs. `--verbose` (`-v`) brings back the show's details and each episode's title, date, URL and length. `update --build` takes `--verbose` too.
 * **`audio upload` only prints the episodes it does something with**: `myshow: episode 42, "Title": downloading and uploading to S3`, then `myshow: updated 1 episode(s) in feed.csv` or `myshow: nothing to upload`. Episodes already at their destination aren't listed. `--verbose` brings back the bucket details and every episode's source and destination URLs, skipped ones included. `update --build` uploads the same way, and its `--verbose` covers both steps.
+* **"New this month" is now "Recently updated"**: shows with an episode in the last year, newest first, so the section doesn't empty out after a month without updates. Cards give the latest episode's date, in green if it's in the last 30 days.
+* Section labels say how many shows they hold, with a rule out to the edge in place of the green dot.
+* The page has a cassette favicon in place of the amber circle, and the cassette and the site's title sit in the footer rather than a dot beside the heading.
+* Text wraps better: the tagline is wider and balances its lines, a show's episode count and latest episode get a line each, and on phones a description cut to three lines has a More button.
 
 ## 0.16.0
 

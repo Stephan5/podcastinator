@@ -10,7 +10,7 @@
 {{- with .Description}}
 <meta name="description" content="{{.}}">
 {{- end}}
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23fbbf24'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23fbbf24'/%3E%3Cg transform='translate(4 4) scale(.75)' fill='none' stroke='%230c0d10' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='26' height='18' rx='3.5' stroke-width='2.6'/%3E%3Ccircle cx='11' cy='14.5' r='3' stroke-width='2.2'/%3E%3Ccircle cx='21' cy='14.5' r='3' stroke-width='2.2'/%3E%3Cpath d='M11 11.5h10M7.5 25l1.8-3.6h13.4l1.8 3.6' stroke-width='2.2'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
@@ -30,15 +30,15 @@ a { color: inherit; }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 48px max(24px, env(safe-area-inset-right)) 64px max(24px, env(safe-area-inset-left)); }
 .top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding-bottom: 24px; margin-bottom: 40px; border-bottom: 1px solid var(--line); }
 h1 { margin: 0; display: flex; align-items: center; gap: 14px; font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; }
-.light { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 18px var(--amber); }
 .brand { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.tagline { margin: 0; max-width: 560px; font-size: 17px; line-height: 1.5; color: var(--muted); }
+.tagline { margin: 0; max-width: 820px; font-size: 17px; line-height: 1.5; color: var(--muted); text-wrap: balance; }
 .summary { margin: 0; font-size: 13px; color: var(--muted); }
 
 .layout { display: flex; align-items: flex-start; gap: 40px; }
 .shows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 40px; }
 .label { margin: 0 0 16px; display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.label::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.count { font-size: 12px; font-weight: 400; letter-spacing: 0; color: #71717a; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .card { display: flex; align-items: center; gap: 16px; padding: 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); text-align: left; }
@@ -47,7 +47,8 @@ h1 { margin: 0; display: flex; align-items: center; gap: 14px; font-size: 40px; 
 .card-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .card-title { font-size: 17px; font-weight: 600; }
 .card-author { font-size: 14px; color: var(--muted); }
-.fresh { font-size: 12px; color: var(--green); }
+.card-meta { font-size: 12px; color: var(--muted); }
+.card-meta.new { color: var(--green); }
 
 .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 24px 16px; }
 .tile { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
@@ -70,7 +71,13 @@ h1 { margin: 0; display: flex; align-items: center; gap: 14px; font-size: 40px; 
 .show h2 { margin: 0; font-size: 24px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
 .author { margin: 0; font-size: 15px; color: var(--soft); }
 .meta { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
-.desc { margin: 0; font-size: 15px; line-height: 1.6; color: var(--muted); }
+/* One line each for the counts and the latest episode, so a wrap never strands a dot. */
+.meta span { display: block; }
+.card-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.about { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.desc { margin: 0; font-size: 15px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
+.more { padding: 4px 0; border: 0; background: none; color: var(--soft); font-size: 14px; font-weight: 500; }
+.more[hidden] { display: none; }
 .close { flex: none; width: 44px; height: 44px; margin: -6px -10px 0 0; align-items: center; justify-content: center; border: 0; border-radius: 22px; background: transparent; color: var(--muted); }
 .apps { display: flex; flex-direction: column; gap: 8px; }
 .app { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 16px; border-radius: 10px; background: var(--raised); font-size: 15px; font-weight: 500; text-decoration: none; }
@@ -85,16 +92,19 @@ h1 { margin: 0; display: flex; align-items: center; gap: 14px; font-size: 40px; 
 .website { align-self: flex-start; font-size: 14px; color: var(--muted); }
 .website:hover { color: var(--amber); }
 
-footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; color: var(--muted); }
+footer { display: flex; align-items: flex-start; gap: 14px 56px; margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; color: var(--muted); }
+.sign { flex: none; display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; color: var(--text); }
+.sign svg { flex: none; width: 24px; height: 24px; color: var(--amber); }
+.fine { flex: 1; min-width: 0; margin: 0; }
 
 @media (max-width: 899px) {
   .wrap { padding: 40px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left)); }
   .top { flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 28px; padding-bottom: 20px; }
   h1 { font-size: 34px; gap: 12px; }
-  .light { width: 12px; height: 12px; box-shadow: 0 0 14px var(--amber); }
   .brand { gap: 10px; }
   .tagline { font-size: 15px; }
   .summary { font-size: 12px; }
+  footer { flex-direction: column; }
   .layout { display: block; }
   .shows { gap: 28px; }
   .label { font-size: 12px; margin-bottom: 12px; }
@@ -120,6 +130,7 @@ footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
   .author { font-size: 14px; }
   .meta { font-size: 11px; }
   .desc { font-size: 14px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .desc.full { display: block; overflow: visible; }
   .app { min-height: 50px; border-radius: 12px; font-size: 16px; }
 }
 body.locked { overflow: hidden; }
@@ -129,7 +140,7 @@ body.locked { overflow: hidden; }
 <div class="wrap">
 <header class="top">
 <div class="brand">
-<h1><span class="light" aria-hidden="true"></span>{{.Title}}</h1>
+<h1>{{.Title}}</h1>
 {{- with .Description}}
 <p class="tagline">{{.}}</p>
 {{- end}}
@@ -139,15 +150,35 @@ body.locked { overflow: hidden; }
 
 <div class="layout">
 <main class="shows">
-<section id="new" hidden aria-labelledby="new-label">
-<h2 class="label" id="new-label"><span class="dot" aria-hidden="true"></span>New this month</h2>
-<div class="cards" id="new-cards"></div>
+{{- with .Favourites}}
+<section aria-labelledby="favourites-label">
+<h2 class="label" id="favourites-label">Favourites <span class="count mono">{{len .}}</span></h2>
+<div class="cards">
+{{- range .}}
+<button type="button" class="card" data-slug="{{.Slug}}" data-latest="{{if not .Latest.IsZero}}{{isoDate .Latest}}{{end}}" aria-pressed="false" aria-controls="panel">
+<img src="{{.Image}}" alt="" width="400" height="400">
+<span class="card-text">
+<span class="card-title">{{.Title}}</span>
+{{- with .Author}}
+<span class="card-author">{{.}}</span>
+{{- end}}
+<span class="card-meta mono">{{plural .Episodes "episode"}}{{with years .}} · {{.}}{{end}}</span>
+</span>
+</button>
+{{- end}}
+</div>
+</section>
+{{- end}}
+
+<section id="recent" hidden aria-labelledby="recent-label">
+<h2 class="label" id="recent-label">Recently updated <span class="count mono" id="recent-count"></span></h2>
+<div class="cards" id="recent-cards"></div>
 </section>
 
 <section aria-labelledby="archive-label">
-<h2 class="label" id="archive-label">Archive</h2>
+<h2 class="label" id="archive-label">Archive <span class="count mono" id="archive-count">{{len .Rest}}</span></h2>
 <ul class="grid" role="list">
-{{- range .Shows}}
+{{- range .Rest}}
 <li data-latest="{{if not .Latest.IsZero}}{{isoDate .Latest}}{{end}}">
 <button type="button" class="tile" data-slug="{{.Slug}}" aria-pressed="false" aria-controls="panel">
 <img src="{{.Image}}" alt="" width="400" height="400" loading="lazy">
@@ -171,14 +202,17 @@ body.locked { overflow: hidden; }
 {{- with .Author}}
 <p class="author">{{.}}</p>
 {{- end}}
-<p class="meta mono">{{plural .Episodes "episode"}}{{with years .}} · {{.}}{{end}}{{if not .Latest.IsZero}} · latest {{day .Latest}}{{end}}</p>
+<p class="meta mono"><span>{{plural .Episodes "episode"}}{{with years .}} · {{.}}{{end}}</span>{{if not .Latest.IsZero}}<span>latest {{day .Latest}}</span>{{end}}</p>
 </div>
 <button type="button" class="close" aria-label="Close">
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
 </button>
 </div>
 {{- with .Description}}
+<div class="about">
 <p class="desc">{{.}}</p>
+<button type="button" class="more" hidden>More</button>
+</div>
 {{- end}}
 <div class="apps">
 {{- range .Apps}}
@@ -201,7 +235,10 @@ body.locked { overflow: hidden; }
 </dialog>
 </div>
 
-<footer>Any podcast app that can add a show by its URL can follow these feeds: copy the URL and look for “Add by URL” or “Follow a show by URL”.</footer>
+<footer>
+<div class="sign"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="26" height="18" rx="3.5" stroke-width="2.6"/><circle cx="11" cy="14.5" r="3" stroke-width="2.2"/><circle cx="21" cy="14.5" r="3" stroke-width="2.2"/><path d="M11 11.5h10M7.5 25l1.8-3.6h13.4l1.8 3.6" stroke-width="2.2"/></svg>{{.Title}}</div>
+<p class="fine">Any podcast app that can add a show by its URL can follow these feeds: copy the URL and look for “Add by URL” or “Follow a show by URL”.</p>
+</footer>
 </div>
 
 <script>
@@ -215,15 +252,33 @@ body.locked { overflow: hidden; }
   var narrow = window.matchMedia('(max-width: 899px)');
   var canModal = typeof panel.showModal === 'function';
 
-  // Shows with an episode in the last 30 days move up into "New this month".
-  var cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  // Shows with an episode in the last year, other than favourites, move up
+  // into "Recently updated", newest first. Cards for those, and favourites
+  // updated in the last year, say when the latest episode was; green if it's
+  // in the last 30 days.
+  var day = 24 * 60 * 60 * 1000;
+  var now = Date.now();
+  var recentCutoff = now - 365 * day;
+  var newCutoff = now - 30 * day;
+  function latest(meta, t) {
+    var opts = { day: 'numeric', month: 'short', timeZone: 'UTC' };
+    if (new Date(t).getUTCFullYear() !== new Date(now).getUTCFullYear()) opts.year = 'numeric';
+    var isNew = t >= newCutoff;
+    meta.textContent = (isNew ? 'New episode ' : 'Latest episode ') + new Date(t).toLocaleDateString('en-GB', opts);
+    meta.classList.toggle('new', isNew);
+  }
+  document.querySelectorAll('.card[data-latest]').forEach(function (card) {
+    var t = Date.parse(card.getAttribute('data-latest'));
+    if (t >= recentCutoff) latest(card.querySelector('.card-meta'), t);
+  });
+
   var recent = [];
   document.querySelectorAll('.grid > li').forEach(function (li) {
     var t = Date.parse(li.getAttribute('data-latest'));
-    if (t >= cutoff) recent.push({ li: li, t: t });
+    if (t >= recentCutoff) recent.push({ li: li, t: t });
   });
   recent.sort(function (a, b) { return b.t - a.t; });
-  var cards = document.getElementById('new-cards');
+  var cards = document.getElementById('recent-cards');
   recent.forEach(function (r) {
     var tile = r.li.querySelector('.tile');
     var slug = tile.getAttribute('data-slug');
@@ -242,7 +297,7 @@ body.locked { overflow: hidden; }
     [
       ['card-title', tile.querySelector('.tile-title').textContent],
       ['card-author', author ? author.textContent : ''],
-      ['fresh mono', 'New episode ' + new Date(r.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })]
+      ['card-meta mono', ' ']
     ].forEach(function (part) {
       if (!part[1]) return;
       var span = document.createElement('span');
@@ -250,19 +305,33 @@ body.locked { overflow: hidden; }
       span.textContent = part[1];
       text.appendChild(span);
     });
+    latest(text.querySelector('.card-meta'), r.t);
     card.appendChild(text);
     cards.appendChild(card);
     r.li.remove();
   });
-  if (recent.length) document.getElementById('new').hidden = false;
+  if (recent.length) document.getElementById('recent').hidden = false;
+  document.getElementById('recent-count').textContent = recent.length;
+  document.getElementById('archive-count').textContent = document.querySelectorAll('.grid > li').length;
 
   var current = null;
   function select(slug) {
     current = slug;
     shows.forEach(function (s) { s.hidden = s.getAttribute('data-slug') !== slug; });
+    clamp();
     document.querySelectorAll('[aria-controls="panel"]').forEach(function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-slug') === slug ? 'true' : 'false');
     });
+  }
+
+  // On phones a long description is cut to three lines, with a button to
+  // show the rest. It's measured once the panel is showing.
+  function clamp() {
+    var show = current && panel.querySelector('.show[data-slug="' + current + '"]');
+    var desc = show && show.querySelector('.desc');
+    if (!desc || !panel.open) return;
+    desc.classList.remove('full');
+    show.querySelector('.more').hidden = !(narrow.matches && desc.scrollHeight > desc.clientHeight + 1);
   }
 
   function openSheet() {
@@ -272,6 +341,7 @@ body.locked { overflow: hidden; }
     document.body.classList.add('locked');
     panel.showModal();
     panel.scrollTop = 0;
+    clamp();
   }
 
   // Wide screens show the panel beside the shows; narrow ones as a sheet
@@ -285,6 +355,7 @@ body.locked { overflow: hidden; }
       if (panel.classList.contains('modal')) panel.close();
       else if (!panel.open) panel.show();
     }
+    clamp();
   }
 
   // close fires after the fact, so ignore it if the panel has reopened since.
@@ -308,6 +379,12 @@ body.locked { overflow: hidden; }
       return;
     }
     if (e.target.closest('.close')) { panel.close(); return; }
+    var more = e.target.closest('.more');
+    if (more) {
+      more.parentNode.querySelector('.desc').classList.add('full');
+      more.hidden = true;
+      return;
+    }
     var copy = e.target.closest('.copy-btn');
     if (copy) copyURL(copy);
   });
@@ -335,8 +412,9 @@ body.locked { overflow: hidden; }
     input.addEventListener('focus', function () { input.select(); });
   });
 
-  // Wide screens start on the newest show; narrow ones with nothing picked.
-  var firstPick = cards.querySelector('.card') || document.querySelector('.tile');
+  // Wide screens start on the first show listed; narrow ones with nothing
+  // picked.
+  var firstPick = document.querySelector('.card, .tile');
   var first = firstPick ? firstPick.getAttribute('data-slug') : null;
   if (!narrow.matches) select(first);
   layout();

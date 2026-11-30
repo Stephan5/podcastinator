@@ -31,7 +31,7 @@ func TestLoadRequiresTitle(t *testing.T) {
 
 func TestLoad(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, site.Filename), []byte(`{"title": " Karl's Feeds ", "description": " Shows I've kept. "}`), 0644)
+	os.WriteFile(filepath.Join(dir, site.Filename), []byte(`{"title": " Karl's Feeds ", "description": " Shows I've kept. ", "favourites": [" b ", "a", "", "b"]}`), 0644)
 	cfg, err := site.Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +41,9 @@ func TestLoad(t *testing.T) {
 	}
 	if cfg.Description != "Shows I've kept." {
 		t.Errorf("description = %q, want %q", cfg.Description, "Shows I've kept.")
+	}
+	if got := strings.Join(cfg.Favourites, ","); got != "b,a" {
+		t.Errorf("favourites = %q, want trimmed, without blanks or repeats: b,a", got)
 	}
 }
 
@@ -84,8 +87,8 @@ func TestRenderPage(t *testing.T) {
 		`2 shows · 1,235 episodes`,
 		`Adam&#39;s &lt;Show&gt;`,
 		`Radio &amp; that`,
-		`1,234 episodes · 2003–2011 · latest 26 Jun 2011`,
-		`1 episode · 2024 · latest 1 Mar 2024`,
+		`<span>1,234 episodes · 2003–2011</span><span>latest 26 Jun 2011</span>`,
+		`<span>1 episode · 2024</span><span>latest 1 Mar 2024</span>`,
 		`data-latest="2011-06-26"`,
 		`src="adam/thumb.jpg"`,
 		`value="https://example.com/adam/feed.xml"`,
@@ -120,12 +123,12 @@ func TestRenderPage(t *testing.T) {
 
 func TestRenderLeavesOutWhatAShowLacks(t *testing.T) {
 	page := render(t, site.Show{Slug: "bare", Title: "Bare", FeedURL: "https://example.com/bare/feed.xml"})
-	for _, unwanted := range []string{`class="author"`, `class="desc"`, `class="website"`, "· latest", `data-latest="0001`} {
+	for _, unwanted := range []string{`class="author"`, `class="desc"`, `class="website"`, ">latest", `data-latest="0001`} {
 		if strings.Contains(page, unwanted) {
 			t.Errorf("page has %s for a show without one", unwanted)
 		}
 	}
-	if !strings.Contains(page, `0 episodes</p>`) {
+	if !strings.Contains(page, `<span>0 episodes</span></p>`) {
 		t.Error("want an episode count with no years")
 	}
 }
@@ -204,5 +207,54 @@ func TestRenderWithoutDescription(t *testing.T) {
 		if strings.Contains(string(out), unwanted) {
 			t.Errorf("page has %s without a description", unwanted)
 		}
+	}
+}
+
+func TestRenderFavourites(t *testing.T) {
+	show := func(slug, title string) site.Show {
+		return site.Show{Slug: slug, Title: title, FeedURL: "https://example.com/" + slug + "/feed.xml", Episodes: 2, First: date("2019-01-01"), Latest: date("2021-05-01")}
+	}
+	shows := []site.Show{show("a", "A"), show("b", "B"), show("c", "C")}
+	out, err := site.Render(site.Config{Title: "Feeds", Favourites: []string{"c", "a"}}, shows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(out)
+	favs := page[strings.Index(page, `id="favourites-label"`):strings.Index(page, `id="archive-label"`)]
+	archive := page[strings.Index(page, `id="archive-label"`):strings.Index(page, `id="panel"`)]
+
+	// Favourites are cards in site.json's order, not in the archive.
+	c, a := strings.Index(favs, `data-slug="c"`), strings.Index(favs, `data-slug="a"`)
+	if c < 0 || a < 0 || c > a {
+		t.Errorf("want favourites c then a:\n%s", favs)
+	}
+	if strings.Contains(favs, `data-slug="b"`) {
+		t.Error("b isn't a favourite")
+	}
+	if !strings.Contains(favs, `data-latest="2021-05-01"`) || !strings.Contains(favs, `2 episodes · 2019–2021`) {
+		t.Errorf("favourite cards want their latest date and episodes:\n%s", favs)
+	}
+	if strings.Contains(archive, `data-slug="a"`) || strings.Contains(archive, `data-slug="c"`) || !strings.Contains(archive, `data-slug="b"`) {
+		t.Errorf("want only b in the archive:\n%s", archive)
+	}
+	// Counts are worked out again in the browser, once recently updated
+	// shows move out of the archive.
+	if !strings.Contains(favs, `Favourites <span class="count mono">2</span>`) || !strings.Contains(archive, `Archive <span class="count mono" id="archive-count">1</span>`) {
+		t.Error("want counts of 2 favourites and 1 archived show")
+	}
+	// The first favourite's details start visible.
+	if !strings.Contains(page, `<article class="show" data-slug="c" aria-labelledby="title-c">`) {
+		t.Error("the first favourite's details should start visible")
+	}
+
+	if _, err := site.Render(site.Config{Title: "Feeds", Favourites: []string{"nope"}}, shows); err == nil || !strings.Contains(err.Error(), `"nope"`) {
+		t.Errorf("want an error naming the unknown favourite, got %v", err)
+	}
+}
+
+func TestRenderWithoutFavourites(t *testing.T) {
+	page := render(t, site.Show{Slug: "a", Title: "A", FeedURL: "https://example.com/a/feed.xml"})
+	if strings.Contains(page, "favourites-label") {
+		t.Error("page has a favourites section without any favourites")
 	}
 }

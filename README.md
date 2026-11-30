@@ -148,16 +148,17 @@ To move an existing public bucket behind CloudFront: add the OAC to the origin a
 
 ### Index page
 
-With a `site.json` in the feed directory, `publish` also puts an `index.html` at the root of the bucket (under the prefix) listing every feed: its cover art, host, description, episode count and the years it spans, with buttons to subscribe in Apple Podcasts, Overcast, Pocket Casts or AntennaPod and to copy the feed URL. Shows with an episode in the last 30 days are listed first, worked out in the browser so that stays right between publishes. On a phone, tapping a show opens a sheet with its buttons, and only the apps available on that phone are shown.
+With a `site.json` in the feed directory, `publish` also puts an `index.html` at the root of the bucket (under the prefix) listing every feed: its cover art, host, description, episode count and the years it spans, with buttons to subscribe in Apple Podcasts, Overcast, Pocket Casts or AntennaPod and to copy the feed URL. Favourites are listed first. Shows with an episode in the last year come next under "Recently updated", newest first, worked out in the browser so that stays right between publishes. On a phone, tapping a show opens a sheet with its buttons, and only the apps available on that phone are shown.
 
 ```json
 {
   "title": "My Podcasts",
-  "description": "Shows I've saved, in case they disappear."
+  "description": "Shows I've saved, in case they disappear.",
+  "favourites": ["example-show", "another-show"]
 }
 ```
 
-`description` is optional; it goes under the title and in the page's meta description.
+`description` is optional; it goes under the title and in the page's meta description. `favourites` is optional too: feeds by their directory name, shown first in that order. A name that isn't a feed stops `publish`.
 
 The page is rebuilt from every feed's `feed.json` and `feed.xml` on each `publish`, so it's never out of date with the feeds, and nothing extra goes in the repo. Each feed also gets a `thumb.jpg`, its cover art cut to 400px square for the page. The page carries `noindex`, so search engines leave it out, but anyone with the address can see it. It's always at `https://<domain>/index.html`, which `publish` checks and prints; to serve it at `https://<domain>/` as well, set the CloudFront default root object to `index.html`. `podcastinator site <dir>` writes the page and thumbnails to a directory to look at first.
 
