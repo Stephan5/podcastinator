@@ -36,6 +36,7 @@ To make a feed by hand rather than importing one, [`example/`](example) is a com
 ```
 feed/
   hosting.json        ← where feeds are hosted (shared by every feed)
+  site.json           ← optional: publish an index page of every feed
   example-show/
     feed.json         ← title, description, author, website
     feed.csv          ← one row per episode
@@ -117,7 +118,8 @@ To serve everything from your own domain, map it straight onto the bucket root s
    - Alternate domain name: your domain, with the certificate from step 1.
    - Viewer protocol policy: redirect HTTP to HTTPS.
    - Cache policy `CachingOptimized`. It honours each object's `Cache-Control`, which `publish` sets to 5 minutes for feeds and a day for cover art, so they need no invalidations. Episode audio has no `Cache-Control`, so CloudFront keeps it for its default of a day; if you replace an episode's file or change its metadata, invalidate its path.
-   - No default root object and no custom error responses, so a missing feed is a 404 rather than an HTML page podcast apps choke on.
+   - Default root object `index.html`, whether or not you publish the [index page](#index-page). Without one, a request for `/` goes to the bucket itself, and because the policy below lets CloudFront list the bucket, S3 answers with a list of every object in it. With no page, `/` is just a 404.
+   - No custom error responses, so a missing feed is a 404 rather than an HTML page podcast apps choke on.
 3. Give the bucket a policy that only lets the distribution read it:
 
    ```json
@@ -137,12 +139,27 @@ To serve everything from your own domain, map it straight onto the bucket root s
    }
    ```
 
-   `s3:ListBucket` is what makes a missing file a 404 rather than a 403. Then turn on all four Block Public Access settings for the bucket.
+   `s3:ListBucket` is what makes a missing file a 404 rather than a 403. It's also what lets `/` list the bucket if the distribution has no default root object; if you can't set one, drop `s3:ListBucket` and the bucket's ARN from this policy and live with 403s. Then turn on all four Block Public Access settings for the bucket.
 4. Point a DNS record for the domain at the distribution.
 
 Then set `public_url` to `https://<domain>`. `publish` checks that a feed it uploaded is reachable at `<public_url>/<feed>/feed.xml`, so a broken domain shows up there rather than in podcast apps.
 
 To move an existing public bucket behind CloudFront: add the OAC to the origin and wait for it to deploy, replace the public bucket policy with the one above, check `https://<domain>/<feed>/feed.xml` still loads and the S3 URL now gives a 403, then turn on Block Public Access, which rejects a public policy so has to come last. Anything still using the bucket's S3 URLs stops working, including feeds built by podcastinator before 0.8.0, whose audio has S3 URLs: switch their URLs first (`audio upload` does it per feed).
+
+### Index page
+
+With a `site.json` in the feed directory, `publish` also puts an `index.html` at the root of the bucket (under the prefix) listing every feed: its cover art, host, description, episode count and the years it spans, with buttons to subscribe in Apple Podcasts, Overcast, Pocket Casts or AntennaPod and to copy the feed URL. Shows with an episode in the last 30 days are listed first, worked out in the browser so that stays right between publishes. On a phone, tapping a show opens a sheet with its buttons, and only the apps available on that phone are shown.
+
+```json
+{
+  "title": "My Podcasts",
+  "description": "Shows I've saved, in case they disappear."
+}
+```
+
+`description` is optional; it goes under the title and in the page's meta description.
+
+The page is rebuilt from every feed's `feed.json` and `feed.xml` on each `publish`, so it's never out of date with the feeds, and nothing extra goes in the repo. Each feed also gets a `thumb.jpg`, its cover art cut to 400px square for the page. The page carries `noindex`, so search engines leave it out, but anyone with the address can see it. It's always at `https://<domain>/index.html`, which `publish` checks and prints; to serve it at `https://<domain>/` as well, set the CloudFront default root object to `index.html`. `podcastinator site <dir>` writes the page and thumbnails to a directory to look at first.
 
 ### Moving a feed
 
@@ -222,14 +239,16 @@ Give the role an inline policy that can only touch the feed files, so a bad push
       "Action": ["s3:GetObject", "s3:PutObject"],
       "Resource": [
         "arn:aws:s3:::<bucket>/*/feed.xml",
-        "arn:aws:s3:::<bucket>/*/image.jpg"
+        "arn:aws:s3:::<bucket>/*/image.jpg",
+        "arn:aws:s3:::<bucket>/*/thumb.jpg",
+        "arn:aws:s3:::<bucket>/index.html"
       ]
     }
   ]
 }
 ```
 
-`s3:ListBucket` lets `publish` tell a missing file (404) from a forbidden one; `s3:GetObject` covers the `HeadObject` it uses to skip unchanged files.
+The last two are only needed for the [index page](#index-page); with a prefix, the page is `<prefix>/index.html`. `s3:ListBucket` lets `publish` tell a missing file (404) from a forbidden one; `s3:GetObject` covers the `HeadObject` it uses to skip unchanged files.
 
 ## Commands
 
@@ -243,7 +262,8 @@ Give the role an inline policy that can only touch the feed files, so a bad push
 | Self-host | `audio upload <feed>`                        | Copies a feed's episodes into the bucket and points its CSV at them   |
 |           | `audio prune <feed> [--delete]`              | Finds audio in the bucket the CSV no longer points at                 |
 |           | `audio download <feed> <dir>`                | Downloads a feed's episodes for safekeeping                           |
-|           | `publish [feed...] [--dry-run]`              | Uploads feeds and cover art to the bucket                             |
+|           | `publish [feed...] [--dry-run]`              | Uploads feeds and cover art to the bucket, and the index page if there's a `site.json` |
+|           | `site <dir>`                                 | Writes the index page and thumbnails to a directory, to preview them  |
 |           | `status [feed...] [--remote]`                | Shows where each feed is between import and publish                   |
 
 `podcastinator <command> --help` has the details.
@@ -323,7 +343,16 @@ podcastinator publish example-show     # just this one
 podcastinator publish --dry-run        # report what would change
 ```
 
-Uploads each feed's `feed.xml` and `image.jpg` to `<prefix>/<slug>/`. Files that already match the bucket by ETag are skipped. Refuses to upload anything if a feed's `feed.xml` is out of date with its `feed.csv`, `feed.json` or `hosting.json`, or was built by a version that builds feeds differently. Never touches episode audio.
+Uploads each feed's `feed.xml` and `image.jpg` to `<prefix>/<slug>/`. With a `site.json`, also uploads the [index page](#index-page) and each feed's `thumb.jpg`, rebuilt from every feed even when only some are named. Files that already match the bucket by ETag are skipped. Refuses to upload anything if a feed's `feed.xml` is out of date with its `feed.csv`, `feed.json` or `hosting.json`, or was built by a version that builds feeds differently. Never touches episode audio.
+
+### `site`
+
+```shell
+podcastinator site preview
+open preview/index.html
+```
+
+Writes the [index page](#index-page) that `publish` would upload, and each feed's thumbnail, to a directory laid out as in the bucket. Needs a `site.json`. A feed whose `image.jpg` can't be read as a JPEG gets a warning and is shown with its full-size image.
 
 ### `status`
 

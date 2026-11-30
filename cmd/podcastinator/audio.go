@@ -13,6 +13,7 @@ import (
 	"github.com/Stephan5/podcastinator/internal/feedcsv"
 	"github.com/Stephan5/podcastinator/internal/hosting"
 	"github.com/Stephan5/podcastinator/internal/s3util"
+	"github.com/Stephan5/podcastinator/internal/site"
 	"github.com/Stephan5/podcastinator/internal/urlutil"
 	"github.com/spf13/cobra"
 )
@@ -278,8 +279,10 @@ func runAudioPrune(ctx context.Context, f feed, host *hosting.Config, del, failO
 		return fmt.Errorf("read CSV: %w", err)
 	}
 
+	// Not episodes, but publish puts them there.
+	notAudio := append([]string{site.ThumbFile}, hosting.PublishedFiles...)
 	referenced := map[string]bool{}
-	for _, file := range hosting.PublishedFiles {
+	for _, file := range notAudio {
 		referenced[keyRoot+file] = true
 	}
 	for _, rec := range records {
@@ -290,7 +293,7 @@ func runAudioPrune(ctx context.Context, f feed, host *hosting.Config, del, failO
 			referenced[key] = true
 		}
 	}
-	fmt.Printf("Referenced keys in CSV: %d\n", len(referenced)-len(hosting.PublishedFiles))
+	fmt.Printf("Referenced keys in CSV: %d\n", len(referenced)-len(notAudio))
 
 	s3Client, err := s3util.New(ctx, host.Region)
 	if err != nil {

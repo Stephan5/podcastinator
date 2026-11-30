@@ -12,6 +12,7 @@ import (
 	"github.com/Stephan5/podcastinator/internal/feedrss"
 	"github.com/Stephan5/podcastinator/internal/hosting"
 	"github.com/Stephan5/podcastinator/internal/s3util"
+	"github.com/Stephan5/podcastinator/internal/site"
 	"github.com/spf13/cobra"
 )
 
@@ -25,6 +26,11 @@ var publishedContentTypes = map[string]string{
 	"feed.xml":  "application/rss+xml; charset=utf-8",
 	"image.jpg": "image/jpeg",
 }
+
+const (
+	indexContentType = "text/html; charset=utf-8"
+	thumbContentType = "image/jpeg"
+)
 
 func newPublishCmd() *cobra.Command {
 	var dryRun bool
@@ -40,6 +46,10 @@ Refuses to upload anything if a feed's feed.csv, feed.json or hosting.json has
 changed since its feed.xml was built; run build first. Finally checks that a
 published feed.xml is reachable at its public URL, so a broken domain shows up
 here rather than in podcast apps.
+
+With a site.json in the feed directory, it also uploads an index page listing
+every feed, and a thumbnail of each feed's cover art for it; see "site". The
+page is rebuilt from every feed each time, even when only some are named.
 
 Files whose contents already match the bucket (by ETag) are skipped, so it is
 safe to run repeatedly. Doesn't touch episode audio; see "audio upload".
@@ -91,6 +101,16 @@ func runPublish(ctx context.Context, feedDirAbs string, host *hosting.Config, sl
 	if err := checkBuilt(feedDirAbs, targets); err != nil {
 		return err
 	}
+	siteCfg, err := site.Load(feedDirAbs)
+	if err != nil {
+		return err
+	}
+	var built *builtSite
+	if siteCfg != nil {
+		if built, err = buildSite(*siteCfg, host, feeds); err != nil {
+			return fmt.Errorf("site: %w", err)
+		}
+	}
 
 	fmt.Printf("Bucket:      %q\n", host.Bucket)
 	fmt.Printf("Prefix:      %q\n", host.Prefix)
@@ -119,11 +139,17 @@ func runPublish(ctx context.Context, feedDirAbs string, host *hosting.Config, sl
 			if file == "image.jpg" {
 				cacheControl = imageCacheControl
 			}
-			if err := pub.put(ctx, file, host.Key(f.slug+"/"+file), body, cacheControl); err != nil {
+			if err := pub.put(ctx, file, host.Key(f.slug+"/"+file), body, publishedContentTypes[file], cacheControl); err != nil {
 				return fmt.Errorf("feed %q: %w", f.slug, err)
 			}
 		}
 		fmt.Println()
+	}
+
+	if built != nil {
+		if err := publishSite(ctx, pub, host, built); err != nil {
+			return fmt.Errorf("site: %w", err)
+		}
 	}
 
 	if dryRun || len(targets) == 0 {
@@ -137,7 +163,36 @@ func runPublish(ctx context.Context, feedDirAbs string, host *hosting.Config, sl
 			"or feeds will point subscribers at it", feedURL, err)
 	}
 
+	if built != nil {
+		// Checks index.html itself rather than the root, which only serves
+		// the page once the CDN's default root object is set. Not fatal: the
+		// feeds are up.
+		siteURL := host.URL(site.IndexFile)
+		if err := s3util.ValidateURL(siteURL); err != nil {
+			fmt.Printf("Warning: the index page isn't reachable at %s (%v).\n", siteURL, err)
+		} else {
+			fmt.Printf("Site:        %s\n", siteURL)
+		}
+	}
+
 	fmt.Println("Published.")
+	return nil
+}
+
+// publishSite uploads the index page and the feeds' thumbnails, thumbnails
+// first so the page never points at one that isn't there yet.
+func publishSite(ctx context.Context, pub publisher, host *hosting.Config, built *builtSite) error {
+	fmt.Println("Site:")
+	for _, slug := range built.thumbs {
+		rel := slug + "/" + site.ThumbFile
+		if err := pub.put(ctx, rel, host.Key(rel), built.files[rel], thumbContentType, imageCacheControl); err != nil {
+			return err
+		}
+	}
+	if err := pub.put(ctx, site.IndexFile, host.Key(site.IndexFile), built.index, indexContentType, feedCacheControl); err != nil {
+		return err
+	}
+	fmt.Println()
 	return nil
 }
 
@@ -191,7 +246,7 @@ type publisher struct {
 }
 
 // put uploads body to key unless the bucket already holds identical content.
-func (p publisher) put(ctx context.Context, name, key string, body []byte, cacheControl string) error {
+func (p publisher) put(ctx context.Context, name, key string, body []byte, contentType, cacheControl string) error {
 	localETag := etag(body)
 
 	remoteETag, err := p.client.ETag(ctx, p.bucket, key)
@@ -207,7 +262,7 @@ func (p publisher) put(ctx context.Context, name, key string, body []byte, cache
 		fmt.Printf("  %-14s would upload → %s\n", name, dst)
 		return nil
 	}
-	if err := p.client.PutBytes(ctx, p.bucket, key, body, publishedContentTypes[name], cacheControl); err != nil {
+	if err := p.client.PutBytes(ctx, p.bucket, key, body, contentType, cacheControl); err != nil {
 		return err
 	}
 	fmt.Printf("  %-14s uploaded → %s\n", name, dst)
