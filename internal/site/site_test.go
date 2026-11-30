@@ -31,13 +31,16 @@ func TestLoadRequiresTitle(t *testing.T) {
 
 func TestLoad(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, site.Filename), []byte(`{"title": " Karl's Feeds "}`), 0644)
+	os.WriteFile(filepath.Join(dir, site.Filename), []byte(`{"title": " Karl's Feeds ", "description": " Shows I've kept. "}`), 0644)
 	cfg, err := site.Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Title != "Karl's Feeds" {
 		t.Errorf("title = %q, want %q", cfg.Title, "Karl's Feeds")
+	}
+	if cfg.Description != "Shows I've kept." {
+		t.Errorf("description = %q, want %q", cfg.Description, "Shows I've kept.")
 	}
 }
 
@@ -51,7 +54,7 @@ func date(s string) time.Time {
 
 func render(t *testing.T, shows ...site.Show) string {
 	t.Helper()
-	out, err := site.Render(site.Config{Title: "Karl's <Feeds>"}, shows)
+	out, err := site.Render(site.Config{Title: "Karl's <Feeds>", Description: "Shows I've <kept> & more"}, shows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,6 +79,8 @@ func TestRenderPage(t *testing.T) {
 	for _, want := range []string{
 		`<meta name="robots" content="noindex, nofollow">`,
 		`<title>Karl&#39;s &lt;Feeds&gt;</title>`,
+		`<meta name="description" content="Shows I&#39;ve &lt;kept&gt; &amp; more">`,
+		`<p class="tagline">Shows I&#39;ve &lt;kept&gt; &amp; more</p>`,
 		`2 shows · 1,235 episodes`,
 		`Adam&#39;s &lt;Show&gt;`,
 		`Radio &amp; that`,
@@ -187,5 +192,17 @@ func TestThumbnailIsStable(t *testing.T) {
 func TestThumbnailRejectsNonJPEG(t *testing.T) {
 	if _, err := site.Thumbnail([]byte("not really a jpeg")); err == nil {
 		t.Error("want an error for data that isn't a JPEG")
+	}
+}
+
+func TestRenderWithoutDescription(t *testing.T) {
+	out, err := site.Render(site.Config{Title: "Karl's Feeds"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, unwanted := range []string{`name="description"`, `class="tagline"`} {
+		if strings.Contains(string(out), unwanted) {
+			t.Errorf("page has %s without a description", unwanted)
+		}
 	}
 }

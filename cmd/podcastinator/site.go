@@ -23,9 +23,10 @@ can open <dir>/index.html in a browser before publishing.
 
 The page lists every feed with a feed.xml, from what's in its feed.xml and
 feed.json: cover art, episode count, the dates it spans, and buttons to
-subscribe in podcast apps or copy the feed URL. site.json names the site:
+subscribe in podcast apps or copy the feed URL. site.json names the site and,
+optionally, says what it is, under the title:
 
-  {"title": "My Podcasts"}
+  {"title": "My Podcasts", "description": "Shows I've saved."}
 
 Examples:
   podcastinator site preview

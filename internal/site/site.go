@@ -29,6 +29,9 @@ const (
 type Config struct {
 	// Title names the site, in the page's heading and the browser tab.
 	Title string `json:"title"`
+	// Description says what the site is, under the title and in the page's
+	// meta description. Optional.
+	Description string `json:"description,omitempty"`
 }
 
 // Load reads feedDir's site.json, returning nil if there isn't one.
@@ -46,6 +49,7 @@ func Load(feedDir string) (*Config, error) {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	cfg.Title = strings.TrimSpace(cfg.Title)
+	cfg.Description = strings.TrimSpace(cfg.Description)
 	if cfg.Title == "" {
 		return nil, fmt.Errorf("%s: \"title\" is required", path)
 	}
@@ -107,13 +111,15 @@ func Render(cfg Config, shows []Show) ([]byte, error) {
 		total += s.Episodes
 	}
 	data := struct {
-		Title   string
-		Summary string
-		Shows   []Show
+		Title       string
+		Description string
+		Summary     string
+		Shows       []Show
 	}{
-		Title:   cfg.Title,
-		Summary: plural(len(sorted), "show") + " · " + plural(total, "episode"),
-		Shows:   sorted,
+		Title:       cfg.Title,
+		Description: cfg.Description,
+		Summary:     plural(len(sorted), "show") + " · " + plural(total, "episode"),
+		Shows:       sorted,
 	}
 
 	var buf bytes.Buffer

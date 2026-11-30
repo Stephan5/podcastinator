@@ -1398,7 +1398,7 @@ func TestSiteWritesPreview(t *testing.T) {
 	audio := audioServer(t)
 	feedRoot := t.TempDir()
 	writeHosting(t, feedRoot)
-	os.WriteFile(filepath.Join(feedRoot, "site.json"), []byte(`{"title":"Karl's Feeds"}`), 0644)
+	os.WriteFile(filepath.Join(feedRoot, "site.json"), []byte(`{"title":"Karl's Feeds","description":"Shows worth keeping."}`), 0644)
 
 	goodDir := writeFeed(t, feedRoot, "good-show", `{"title":"Good Show","author":"Someone"}`,
 		episode("Ep1", "Sat, 29 Jun 2002 03:00:00 GMT", audio+"/ep1.mp3"),
@@ -1428,6 +1428,7 @@ func TestSiteWritesPreview(t *testing.T) {
 	}
 	for _, want := range []string{
 		"<title>Karl&#39;s Feeds</title>",
+		`<p class="tagline">Shows worth keeping.</p>`,
 		`content="noindex, nofollow"`,
 		"2 shows · 3 episodes",
 		"2 episodes · 2002–2009 · latest 6 Jul 2009",

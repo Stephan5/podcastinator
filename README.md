@@ -150,8 +150,13 @@ To move an existing public bucket behind CloudFront: add the OAC to the origin a
 With a `site.json` in the feed directory, `publish` also puts an `index.html` at the root of the bucket (under the prefix) listing every feed: its cover art, host, description, episode count and the years it spans, with buttons to subscribe in Apple Podcasts, Overcast, Pocket Casts or AntennaPod and to copy the feed URL. Shows with an episode in the last 30 days are listed first, worked out in the browser so that stays right between publishes. On a phone, tapping a show opens a sheet with its buttons, and only the apps available on that phone are shown.
 
 ```json
-{ "title": "My Podcasts" }
+{
+  "title": "My Podcasts",
+  "description": "Shows I've saved, in case they disappear."
+}
 ```
+
+`description` is optional; it goes under the title and in the page's meta description.
 
 The page is rebuilt from every feed's `feed.json` and `feed.xml` on each `publish`, so it's never out of date with the feeds, and nothing extra goes in the repo. Each feed also gets a `thumb.jpg`, its cover art cut to 400px square for the page. The page carries `noindex`, so search engines leave it out, but anyone with the address can see it. To serve it at `https://<domain>/`, set the CloudFront default root object to `index.html`; `publish` warns if the page isn't reachable. `podcastinator site <dir>` writes the page and thumbnails to a directory to look at first.
 
