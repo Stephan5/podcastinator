@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d10">
+<title>{{.Title}}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23fbbf24'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
+<style>
+:root {
+  --bg: #0c0d10; --surface: #16181d; --raised: #22252c; --line: #262a31; --line-strong: #3f444e;
+  --text: #f4f4f5; --soft: #d4d4d8; --muted: #a1a1aa; --amber: #fbbf24; --green: #4ade80;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: 'DM Sans', system-ui, -apple-system, sans-serif; line-height: 1.4; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+.mono { font-family: 'DM Mono', ui-monospace, monospace; }
+
+.wrap { max-width: 1240px; margin: 0 auto; padding: 48px max(24px, env(safe-area-inset-right)) 64px max(24px, env(safe-area-inset-left)); }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 24px; padding-bottom: 24px; margin-bottom: 40px; border-bottom: 1px solid var(--line); }
+h1 { margin: 0; display: flex; align-items: center; gap: 14px; font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; }
+.light { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 18px var(--amber); }
+.summary { margin: 0; font-size: 13px; color: var(--muted); }
+
+.layout { display: flex; align-items: flex-start; gap: 40px; }
+.shows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 40px; }
+.label { margin: 0 0 16px; display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.card { display: flex; align-items: center; gap: 16px; padding: 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); text-align: left; }
+.card[aria-pressed="true"] { border-color: var(--amber); }
+.card img { display: block; flex: none; width: 88px; height: 88px; border-radius: 8px; object-fit: cover; }
+.card-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.card-title { font-size: 17px; font-weight: 600; }
+.card-author { font-size: 14px; color: var(--muted); }
+.fresh { font-size: 12px; color: var(--green); }
+
+.grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 24px 16px; }
+.tile { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+.tile img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px; background: var(--surface); outline: 2px solid transparent; outline-offset: 3px; }
+.tile[aria-pressed="true"] img { outline-color: var(--amber); }
+.tile:focus-visible { outline: none; }
+.tile:focus-visible img { outline-color: var(--text); }
+.tile-title { font-size: 14px; font-weight: 500; line-height: 1.3; color: #e4e4e7; }
+
+.panel { position: sticky; inset: 24px auto auto auto; flex: 0 0 380px; width: auto; height: auto; max-height: calc(100vh - 48px); overflow-y: auto; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text); }
+.panel:not([open]) { display: none; }
+.panel::backdrop { background: rgba(0, 0, 0, 0.62); }
+.sheet { display: flex; flex-direction: column; gap: 20px; padding: 24px; }
+.grabber, .close { display: none; }
+.show { display: flex; flex-direction: column; gap: 20px; }
+.show[hidden] { display: none; }
+.head { display: flex; align-items: center; gap: 16px; }
+.head img { display: block; flex: none; width: 112px; height: 112px; border-radius: 10px; object-fit: cover; }
+.head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.show h2 { margin: 0; font-size: 24px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
+.author { margin: 0; font-size: 15px; color: var(--soft); }
+.meta { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.desc { margin: 0; font-size: 15px; line-height: 1.6; color: var(--muted); }
+.close { flex: none; width: 44px; height: 44px; margin: -6px -10px 0 0; align-items: center; justify-content: center; border: 0; border-radius: 22px; background: transparent; color: var(--muted); }
+.apps { display: flex; flex-direction: column; gap: 8px; }
+.app { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 16px; border-radius: 10px; background: var(--raised); font-size: 15px; font-weight: 500; text-decoration: none; }
+.app:hover { color: var(--amber); }
+[data-os="ios"] .app[data-hide~="ios"], [data-os="android"] .app[data-hide~="android"] { display: none; }
+.feed { display: flex; flex-direction: column; gap: 8px; }
+.feed label { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.copy { display: flex; border: 1px dashed var(--line-strong); border-radius: 10px; overflow: hidden; }
+.copy input { flex: 1; min-width: 0; height: 48px; padding: 0 0 0 16px; border: 0; background: transparent; color: var(--text); font-size: 13px; text-overflow: ellipsis; }
+.copy-btn { flex: none; min-width: 76px; padding: 0 16px; border: 0; background: transparent; color: var(--amber); font-size: 14px; font-weight: 600; }
+.copy-btn.done { color: var(--green); }
+.website { align-self: flex-start; font-size: 14px; color: var(--muted); }
+.website:hover { color: var(--amber); }
+
+footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; color: var(--muted); }
+
+@media (max-width: 899px) {
+  .wrap { padding: 40px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left)); }
+  .top { flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 28px; padding-bottom: 20px; }
+  h1 { font-size: 34px; gap: 12px; }
+  .light { width: 12px; height: 12px; box-shadow: 0 0 14px var(--amber); }
+  .summary { font-size: 12px; }
+  .layout { display: block; }
+  .shows { gap: 28px; }
+  .label { font-size: 12px; margin-bottom: 12px; }
+  .cards { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .card { gap: 14px; padding: 10px; border-width: 1px; }
+  .card img { width: 64px; height: 64px; }
+  .card-title { font-size: 16px; }
+  .card-author { display: none; }
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px; }
+  .tile { gap: 6px; }
+  .tile img { border-radius: 8px; }
+  .tile-title { font-size: 12px; }
+  /* Without JavaScript the panel stays open, under the shows. */
+  .panel { position: static; max-height: none; margin-top: 40px; }
+  .panel.modal { position: fixed; inset: auto 0 0 0; width: 100%; max-width: none; max-height: 88vh; margin: 0; border-width: 1px 0 0; border-color: #2c3038; border-radius: 22px 22px 0 0; box-shadow: 0 -20px 40px rgba(0, 0, 0, 0.45); }
+  .panel.modal .sheet { gap: 16px; padding: 10px 20px calc(24px + env(safe-area-inset-bottom)); }
+  .panel.modal .grabber { display: block; align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong); }
+  .panel.modal .close { display: flex; }
+  .show { gap: 16px; }
+  .head { align-items: flex-start; gap: 14px; }
+  .head img { width: 76px; height: 76px; }
+  .show h2 { font-size: 20px; letter-spacing: -0.01em; }
+  .author { font-size: 14px; }
+  .meta { font-size: 11px; }
+  .desc { font-size: 14px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .app { min-height: 50px; border-radius: 12px; font-size: 16px; }
+}
+body.locked { overflow: hidden; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+<h1><span class="light" aria-hidden="true"></span>{{.Title}}</h1>
+<p class="summary mono">{{.Summary}}</p>
+</header>
+
+<div class="layout">
+<main class="shows">
+<section id="new" hidden aria-labelledby="new-label">
+<h2 class="label" id="new-label"><span class="dot" aria-hidden="true"></span>New this month</h2>
+<div class="cards" id="new-cards"></div>
+</section>
+
+<section aria-labelledby="archive-label">
+<h2 class="label" id="archive-label">Archive</h2>
+<ul class="grid" role="list">
+{{- range .Shows}}
+<li data-latest="{{if not .Latest.IsZero}}{{isoDate .Latest}}{{end}}">
+<button type="button" class="tile" data-slug="{{.Slug}}" aria-pressed="false" aria-controls="panel">
+<img src="{{.Image}}" alt="" width="400" height="400" loading="lazy">
+<span class="tile-title">{{.Title}}</span>
+</button>
+</li>
+{{- end}}
+</ul>
+</section>
+</main>
+
+<dialog class="panel" id="panel" aria-label="Subscribe" open>
+<div class="sheet">
+<div class="grabber" aria-hidden="true"></div>
+{{- range $i, $s := .Shows}}
+<article class="show" data-slug="{{.Slug}}" aria-labelledby="title-{{.Slug}}"{{if $i}} hidden{{end}}>
+<div class="head">
+<img src="{{.Image}}" alt="" width="400" height="400" loading="lazy">
+<div class="head-text">
+<h2 id="title-{{.Slug}}">{{.Title}}</h2>
+{{- with .Author}}
+<p class="author">{{.}}</p>
+{{- end}}
+<p class="meta mono">{{plural .Episodes "episode"}}{{with years .}} · {{.}}{{end}}{{if not .Latest.IsZero}} · latest {{day .Latest}}{{end}}</p>
+</div>
+<button type="button" class="close" aria-label="Close">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+</button>
+</div>
+{{- with .Description}}
+<p class="desc">{{.}}</p>
+{{- end}}
+<div class="apps">
+{{- range .Apps}}
+<a class="app" href="{{.Href}}" data-hide="{{.HideOn}}"><span>{{.Name}}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a>
+{{- end}}
+</div>
+<div class="feed">
+<label for="url-{{.Slug}}">Feed URL</label>
+<div class="copy">
+<input class="mono" id="url-{{.Slug}}" type="text" value="{{.FeedURL}}" readonly>
+<button type="button" class="copy-btn" data-url="{{.FeedURL}}">Copy</button>
+</div>
+</div>
+{{- with .Website}}
+<a class="website" href="{{.}}" rel="noopener noreferrer">Website ↗</a>
+{{- end}}
+</article>
+{{- end}}
+</div>
+</dialog>
+</div>
+
+<footer>Any podcast app that can add a show by its URL can follow these feeds: copy the URL and look for “Add by URL” or “Follow a show by URL”.</footer>
+</div>
+
+<script>
+(function () {
+  var ua = navigator.userAgent;
+  var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  document.documentElement.setAttribute('data-os', ios ? 'ios' : /Android/.test(ua) ? 'android' : 'other');
+
+  var panel = document.getElementById('panel');
+  var shows = panel.querySelectorAll('.show');
+  var narrow = window.matchMedia('(max-width: 899px)');
+  var canModal = typeof panel.showModal === 'function';
+
+  // Shows with an episode in the last 30 days move up into "New this month".
+  var cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  var recent = [];
+  document.querySelectorAll('.grid > li').forEach(function (li) {
+    var t = Date.parse(li.getAttribute('data-latest'));
+    if (t >= cutoff) recent.push({ li: li, t: t });
+  });
+  recent.sort(function (a, b) { return b.t - a.t; });
+  var cards = document.getElementById('new-cards');
+  recent.forEach(function (r) {
+    var tile = r.li.querySelector('.tile');
+    var slug = tile.getAttribute('data-slug');
+    var author = panel.querySelector('.show[data-slug="' + slug + '"] .author');
+    var card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'card';
+    card.setAttribute('data-slug', slug);
+    card.setAttribute('aria-pressed', 'false');
+    card.setAttribute('aria-controls', 'panel');
+    var img = tile.querySelector('img').cloneNode();
+    img.removeAttribute('loading');
+    card.appendChild(img);
+    var text = document.createElement('span');
+    text.className = 'card-text';
+    [
+      ['card-title', tile.querySelector('.tile-title').textContent],
+      ['card-author', author ? author.textContent : ''],
+      ['fresh mono', 'New episode ' + new Date(r.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })]
+    ].forEach(function (part) {
+      if (!part[1]) return;
+      var span = document.createElement('span');
+      span.className = part[0];
+      span.textContent = part[1];
+      text.appendChild(span);
+    });
+    card.appendChild(text);
+    cards.appendChild(card);
+    r.li.remove();
+  });
+  if (recent.length) document.getElementById('new').hidden = false;
+
+  var current = null;
+  function select(slug) {
+    current = slug;
+    shows.forEach(function (s) { s.hidden = s.getAttribute('data-slug') !== slug; });
+    document.querySelectorAll('[aria-controls="panel"]').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-slug') === slug ? 'true' : 'false');
+    });
+  }
+
+  function openSheet() {
+    if (!canModal) { panel.scrollIntoView({ behavior: 'smooth' }); return; }
+    if (panel.open) panel.close();
+    panel.classList.add('modal');
+    document.body.classList.add('locked');
+    panel.showModal();
+    panel.scrollTop = 0;
+  }
+
+  // Wide screens show the panel beside the shows; narrow ones as a sheet
+  // that opens when a show is picked.
+  function layout() {
+    if (!canModal) return;
+    if (narrow.matches) {
+      if (panel.open && !panel.classList.contains('modal')) panel.close();
+    } else {
+      if (!current) select(first);
+      if (panel.classList.contains('modal')) panel.close();
+      else if (!panel.open) panel.show();
+    }
+  }
+
+  // close fires after the fact, so ignore it if the panel has reopened since.
+  panel.addEventListener('close', function () {
+    if (panel.open) return;
+    panel.classList.remove('modal');
+    document.body.classList.remove('locked');
+    if (narrow.matches) select(null);
+    else panel.show();
+  });
+  // A click on the backdrop lands on the dialog itself.
+  panel.addEventListener('click', function (e) {
+    if (e.target === panel && panel.classList.contains('modal')) panel.close();
+  });
+
+  document.addEventListener('click', function (e) {
+    var pick = e.target.closest('[aria-controls="panel"]');
+    if (pick) {
+      select(pick.getAttribute('data-slug'));
+      if (narrow.matches) openSheet();
+      return;
+    }
+    if (e.target.closest('.close')) { panel.close(); return; }
+    var copy = e.target.closest('.copy-btn');
+    if (copy) copyURL(copy);
+  });
+
+  function copied(btn) {
+    btn.textContent = 'Copied';
+    btn.classList.add('done');
+    clearTimeout(btn.timer);
+    btn.timer = setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1800);
+  }
+  function copyURL(btn) {
+    var input = btn.parentNode.querySelector('input');
+    function fallback() {
+      input.focus();
+      input.select();
+      try { if (document.execCommand('copy')) copied(btn); } catch (err) {}
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(btn.getAttribute('data-url')).then(function () { copied(btn); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+  document.querySelectorAll('.copy input').forEach(function (input) {
+    input.addEventListener('focus', function () { input.select(); });
+  });
+
+  // Wide screens start on the newest show; narrow ones with nothing picked.
+  var firstPick = cards.querySelector('.card') || document.querySelector('.tile');
+  var first = firstPick ? firstPick.getAttribute('data-slug') : null;
+  if (!narrow.matches) select(first);
+  layout();
+  if (narrow.addEventListener) narrow.addEventListener('change', layout);
+})();
+</script>
+</body>
+</html>

@@ -11,6 +11,7 @@ Newest first. A release's description on GitHub is its section here.
 
 ### Added
 
+* **An index page listing every feed.** Add a `site.json` with a title to the feed directory and `publish` uploads an `index.html` to the root of the bucket, with each show's cover art, description and episode count, and buttons to subscribe in Apple Podcasts, Overcast, Pocket Casts or AntennaPod or copy the feed URL. It's rebuilt from every feed on each publish, so it never goes stale, and works as a sheet on phones. Each feed also gets a 400px `thumb.jpg` for it. The CI role's policy needs `*/thumb.jpg` and `index.html` adding, and serving it at `/` needs CloudFront's default root object set to `index.html`; see the README. `site <dir>` writes the page locally to preview it. Without a `site.json` nothing changes.
 * `dates` supports `%y`, the two-digit year.
 
 ## 0.15.0

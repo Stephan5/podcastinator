@@ -8,7 +8,8 @@ import (
 	"encoding/xml"
 	"fmt"
 	"image"
-	_ "image/jpeg"
+	"image/color"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -1374,5 +1375,145 @@ func TestVersion(t *testing.T) {
 	}
 	if !strings.HasPrefix(out, "podcastinator version ") {
 		t.Errorf("--version printed %q", out)
+	}
+}
+
+// writeCover writes a real JPEG of w×h as dir/image.jpg.
+func writeCover(t *testing.T, dir string, w, h int) {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for x := range w {
+		for y := range h {
+			img.Set(x, y, color.RGBA{uint8(x), uint8(y), 90, 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "image.jpg"), buf.Bytes(), 0644)
+}
+
+func TestSiteWritesPreview(t *testing.T) {
+	audio := audioServer(t)
+	feedRoot := t.TempDir()
+	writeHosting(t, feedRoot)
+	os.WriteFile(filepath.Join(feedRoot, "site.json"), []byte(`{"title":"Off Air"}`), 0644)
+
+	goodDir := writeFeed(t, feedRoot, "good-show", `{"title":"Good Show","author":"Someone"}`,
+		episode("Ep1", "Sat, 29 Jun 2002 03:00:00 GMT", audio+"/ep1.mp3"),
+		episode("Ep2", "Sat, 06 Jul 2009 03:00:00 GMT", audio+"/ep2.mp3"))
+	writeCover(t, goodDir, 900, 700)
+	oddDir := writeFeed(t, feedRoot, "odd-art", `{"title":"Odd Art"}`,
+		episode("Ep1", "Sat, 29 Jun 2002 03:00:00 GMT", audio+"/ep1.mp3"))
+	os.WriteFile(filepath.Join(oddDir, "image.jpg"), []byte("not really a jpeg"), 0644)
+	// Not built, so not on the page.
+	writeFeed(t, feedRoot, "unbuilt", `{"title":"Unbuilt"}`)
+	if out, code := run("build", "good-show", "odd-art", "--feed-dir", feedRoot); code != 0 {
+		t.Fatalf("build exited %d:\n%s", code, out)
+	}
+
+	outDir := t.TempDir()
+	out, code := run("site", outDir, "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("site exited %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, `Warning: feed "odd-art": no thumbnail`) {
+		t.Errorf("want a warning about the image that isn't a JPEG:\n%s", out)
+	}
+
+	page, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"<title>Off Air</title>",
+		`content="noindex, nofollow"`,
+		"2 shows · 3 episodes",
+		"2 episodes · 2002–2009 · latest 6 Jul 2009",
+		`src="good-show/thumb.jpg"`,
+		`src="odd-art/image.jpg"`,
+		`value="https://podcasts.example.com/good-show/feed.xml"`,
+	} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("index.html is missing %s", want)
+		}
+	}
+	if strings.Contains(string(page), "Unbuilt") {
+		t.Error("index.html lists a feed with no feed.xml")
+	}
+
+	thumb, err := os.Open(filepath.Join(outDir, "good-show", "thumb.jpg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer thumb.Close()
+	cfg, err := jpeg.DecodeConfig(thumb)
+	if err != nil || cfg.Width != 400 || cfg.Height != 400 {
+		t.Errorf("thumb.jpg is %dx%d (%v), want 400x400", cfg.Width, cfg.Height, err)
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "odd-art", "image.jpg")); err != nil {
+		t.Errorf("want the full-size image where there's no thumbnail: %v", err)
+	}
+}
+
+func TestSiteNeedsSiteJSON(t *testing.T) {
+	feedRoot := t.TempDir()
+	writeHosting(t, feedRoot)
+	out, code := run("site", t.TempDir(), "--feed-dir", feedRoot)
+	if code == 0 || !strings.Contains(out, "site.json") {
+		t.Fatalf("want site to fail asking for site.json, exited %d:\n%s", code, out)
+	}
+}
+
+func TestPublishWithoutSiteJSONUploadsNoSite(t *testing.T) {
+	bucket := s3TestBucket(t)
+	feedRoot := t.TempDir()
+	prefix := fmt.Sprintf("it-nosite-%d", os.Getpid())
+	writeHostedFeed(t, feedRoot, "hosted-show", bucket, prefix, fakeCDN(t, bucket).URL)
+
+	out, code := run("publish", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("publish exited %d:\n%s", code, out)
+	}
+	if strings.Contains(out, "index.html") || strings.Contains(out, "thumb.jpg") {
+		t.Errorf("publish uploaded a site without site.json:\n%s", out)
+	}
+}
+
+func TestPublishUploadsSite(t *testing.T) {
+	bucket := s3TestBucket(t)
+	feedRoot := t.TempDir()
+	prefix := fmt.Sprintf("it-site-%d", os.Getpid())
+	cdn := fakeCDN(t, bucket)
+	writeHostedFeed(t, feedRoot, "hosted-show", bucket, prefix, cdn.URL)
+	writeCover(t, filepath.Join(feedRoot, "hosted-show"), 600, 600)
+	os.WriteFile(filepath.Join(feedRoot, "site.json"), []byte(`{"title":"Off Air"}`), 0644)
+
+	out, code := run("publish", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("publish exited %d:\n%s", code, out)
+	}
+	for _, key := range []string{"hosted-show/thumb.jpg", "index.html"} {
+		want := fmt.Sprintf("uploaded → s3://%s/%s/%s", bucket, prefix, key)
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q in output:\n%s", want, out)
+		}
+	}
+	if !strings.Contains(out, "Site:        "+cdn.URL+"/"+prefix+"/index.html") {
+		t.Errorf("expected publish to confirm the page is reachable:\n%s", out)
+	}
+
+	out, code = run("publish", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("second publish exited %d:\n%s", code, out)
+	}
+	if strings.Contains(out, "uploaded") {
+		t.Errorf("second publish should skip the unchanged page and thumbnail:\n%s", out)
+	}
+
+	out, code = run("audio", "prune", "hosted-show", "--feed-dir", feedRoot, "--fail-on-orphans")
+	if code != 0 || !strings.Contains(out, "No orphaned self-hosted files found.") {
+		t.Fatalf("audio prune exited %d (thumb.jpg reported as an orphan?):\n%s", code, out)
 	}
 }

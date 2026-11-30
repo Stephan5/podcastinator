@@ -44,6 +44,7 @@ func main() {
 		newAudioCmd(),
 		newPublishCmd(),
 		newStatusCmd(),
+		newSiteCmd(),
 	)
 
 	if err := rootCmd.Execute(); err != nil {
