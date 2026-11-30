@@ -6,7 +6,7 @@ Newest first. A release's description on GitHub is its section here.
 
 ### Added
 
-* **`audio download --sync` brings an earlier download up to date** rather than downloading everything again. It finds each episode among the files already there, renaming any whose name has changed since (different zero padding, renumbered, an episode number added to the title, an `-audio` suffix dropped, or failing all those, a file exactly the episode's size), downloads what's missing or a different size, and lists files no longer in the feed without touching them. `--dry-run` reports what it would do. `<dir>` is the folder holding each feed's folder, as without `--sync`; it stops if given the feed's own folder, rather than downloading the whole feed again. See the README.
+* **`audio download --sync` brings an earlier download up to date** rather than downloading everything again. It finds each episode among the files already there, renaming any whose name has changed since (different zero padding, renumbered, an episode number added to the title, an `-audio` suffix dropped, or failing all those, a file exactly the episode's size), downloads what's missing or a different size, and lists files no longer in the feed without touching them, or with `--delete` deletes them, so the download matches the feed exactly. `--delete` stops before changing anything if it would delete more files than it keeps, which is what a truncated `feed.csv` looks like; `--force` overrides that. `--dry-run` reports what it would do. `<dir>` is the folder holding each feed's folder, as without `--sync`; it stops if given the feed's own folder, rather than downloading the whole feed again. See the README.
 
 ### Fixed
 

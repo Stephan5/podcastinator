@@ -386,9 +386,8 @@ func runAudioPrune(ctx context.Context, f feed, host *hosting.Config, del, failO
 
 func newAudioDownloadCmd() *cobra.Command {
 	var (
-		sync        bool
-		dryRun      bool
-		concurrency int
+		sync bool
+		opts syncOptions
 	)
 	cmd := &cobra.Command{
 		Use:   "download <feed> <dir>",
@@ -415,18 +414,25 @@ has changed since:
 
 A match is only taken when it's the only one. It then downloads the episodes
 it didn't find, and any whose size differs from its URL's, and lists files no
-episode matched, without touching them. --dry-run reports what it would do.
+episode matched, leaving them alone unless given --delete. --delete stops
+before changing anything if it would delete more files than it keeps, as a
+truncated feed.csv would; --force deletes them anyway. --dry-run reports what
+it would do.
 
 Doesn't need the bucket or AWS credentials.`,
 		Example: `  podcastinator audio download example-show ./archive
-  podcastinator audio download example-show ./archive --sync --dry-run`,
+  podcastinator audio download example-show ./archive --sync --dry-run
+  podcastinator audio download example-show ./archive --sync --delete`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if dryRun && !sync {
-				return fmt.Errorf("--dry-run needs --sync")
+			if !sync && (opts.dryRun || opts.delete || opts.force) {
+				return fmt.Errorf("--dry-run, --delete and --force need --sync")
 			}
-			if concurrency < 1 {
-				return fmt.Errorf("--concurrency must be at least 1, got %d", concurrency)
+			if opts.force && !opts.delete {
+				return fmt.Errorf("--force needs --delete")
+			}
+			if opts.concurrency < 1 {
+				return fmt.Errorf("--concurrency must be at least 1, got %d", opts.concurrency)
 			}
 			feedDirAbs, err := resolveFeedDir()
 			if err != nil {
@@ -437,14 +443,16 @@ Doesn't need the bucket or AWS credentials.`,
 				return err
 			}
 			if sync {
-				return runAudioSync(f, args[1], concurrency, dryRun)
+				return runAudioSync(f, args[1], opts)
 			}
 			return runAudioDownload(f, args[1])
 		},
 	}
 	cmd.Flags().BoolVar(&sync, "sync", false, "Bring an earlier download up to date, renaming and downloading only what's needed")
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "With --sync, report what would change without changing anything")
-	cmd.Flags().IntVar(&concurrency, "concurrency", feedrss.DefaultConcurrency, "With --sync, size requests to make at once")
+	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "With --sync, report what would change without changing anything")
+	cmd.Flags().BoolVar(&opts.delete, "delete", false, "With --sync, delete files in items/ that no episode in the feed matched")
+	cmd.Flags().BoolVar(&opts.force, "force", false, "With --delete, delete even when that's more files than it keeps")
+	cmd.Flags().IntVar(&opts.concurrency, "concurrency", feedrss.DefaultConcurrency, "With --sync, size requests to make at once")
 	return cmd
 }
 
@@ -538,11 +546,22 @@ func writeLocalCopy(f feed, dstDir string, records []feedcsv.Record) error {
 	return nil
 }
 
+// syncOptions are audio download --sync's options.
+type syncOptions struct {
+	concurrency int
+	dryRun      bool
+	// delete deletes files no episode matched; force does so even when
+	// they outnumber the files kept.
+	delete bool
+	force  bool
+}
+
 // runAudioSync brings the download of f in outputDir up to date: renames
 // files whose names have changed, downloads what's missing or a different
-// size, and lists files no episode matched. It prints a line for each
-// episode it does something with.
-func runAudioSync(f feed, outputDir string, concurrency int, dryRun bool) error {
+// size, and lists files no episode matched, or with delete deletes them. It
+// prints a line for each episode or file it does something with.
+func runAudioSync(f feed, outputDir string, opts syncOptions) error {
+	dryRun := opts.dryRun
 	dstDir, mediaDir, err := downloadDirs(f, outputDir, dryRun)
 	if err != nil {
 		return err
@@ -588,7 +607,7 @@ func runAudioSync(f feed, outputDir string, concurrency int, dryRun bool) error 
 	for i, ep := range episodes {
 		urls[i] = ep.url
 	}
-	sizes, sizeErrs := headSizes(urls, concurrency)
+	sizes, sizeErrs := headSizes(urls, opts.concurrency)
 	for i := range episodes {
 		episodes[i].size = sizes[i]
 		if sizeErrs[i] != nil {
@@ -605,6 +624,15 @@ func runAudioSync(f feed, outputDir string, concurrency int, dryRun bool) error 
 		wants[i] = localcopy.File{Name: ep.name, Size: ep.size}
 	}
 	matches, extras := localcopy.Find(wants, haves)
+	// A truncated or emptied feed.csv would leave most files unmatched:
+	// stop before changing anything rather than delete them.
+	if kept := len(haves) - len(extras); opts.delete && !opts.force && len(extras) > kept {
+		for _, name := range extras {
+			fmt.Printf("%s: %s isn't in the feed\n", f.slug, name)
+		}
+		return fmt.Errorf("%s: --delete would delete %d files and keep %d; check feed.csv, then pass --force to delete them anyway",
+			f.slug, len(extras), kept)
+	}
 	localSize := map[string]int64{}
 	for _, h := range haves {
 		localSize[h.Name] = h.Size
@@ -658,8 +686,23 @@ func runAudioSync(f feed, outputDir string, concurrency int, dryRun bool) error 
 		}
 		downloaded++
 	}
+	deleted := 0
 	for _, name := range extras {
-		fmt.Printf("%s: %s isn't in the feed, left alone\n", f.slug, name)
+		switch {
+		case !opts.delete:
+			fmt.Printf("%s: %s isn't in the feed, left alone\n", f.slug, name)
+		case dryRun:
+			fmt.Printf("%s: would delete %s, not in the feed\n", f.slug, name)
+			deleted++
+		default:
+			if err := os.Remove(filepath.Join(mediaDir, name)); err != nil {
+				fmt.Printf("%s: delete %s failed: %v\n", f.slug, name, err)
+				failed = append(failed, name)
+				continue
+			}
+			fmt.Printf("%s: deleted %s, not in the feed\n", f.slug, name)
+			deleted++
+		}
 	}
 
 	if !dryRun {
@@ -668,9 +711,9 @@ func runAudioSync(f feed, outputDir string, concurrency int, dryRun bool) error 
 		}
 	}
 
-	renamedFmt, downloadedFmt := "%d renamed", "%d downloaded"
+	renamedFmt, downloadedFmt, deletedFmt := "%d renamed", "%d downloaded", "%d deleted"
 	if dryRun {
-		renamedFmt, downloadedFmt = "%d to rename", "%d to download"
+		renamedFmt, downloadedFmt, deletedFmt = "%d to rename", "%d to download", "%d to delete"
 	}
 	var parts []string
 	if renamed > 0 {
@@ -679,8 +722,11 @@ func runAudioSync(f feed, outputDir string, concurrency int, dryRun bool) error 
 	if downloaded > 0 {
 		parts = append(parts, fmt.Sprintf(downloadedFmt, downloaded))
 	}
-	if len(extras) > 0 {
-		parts = append(parts, fmt.Sprintf("%d not in the feed", len(extras)))
+	if deleted > 0 {
+		parts = append(parts, fmt.Sprintf(deletedFmt, deleted))
+	}
+	if left := len(extras) - deleted; left > 0 && !opts.delete {
+		parts = append(parts, fmt.Sprintf("%d not in the feed", left))
 	}
 	if len(parts) == 0 {
 		fmt.Printf("%s: up to date (%d episodes)\n", f.slug, len(episodes))
@@ -688,7 +734,7 @@ func runAudioSync(f feed, outputDir string, concurrency int, dryRun bool) error 
 		fmt.Printf("%s: %s (%d episodes)\n", f.slug, strings.Join(parts, ", "), len(episodes))
 	}
 	if len(failed) > 0 {
-		return fmt.Errorf("%s: %d episode(s) failed; run it again to retry", f.slug, len(failed))
+		return fmt.Errorf("%s: %d file(s) failed; run it again to retry", f.slug, len(failed))
 	}
 	return nil
 }

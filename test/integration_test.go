@@ -1021,6 +1021,46 @@ func TestAudioDownloadSync(t *testing.T) {
 		t.Errorf("second sync exited %d, want nothing left to do:\n%s", code, out)
 	}
 
+	// --delete: what isn't in the feed goes.
+	out, code = run("audio", "download", "show", outputDir, "--sync", "--delete", "--dry-run", "--feed-dir", feedRoot)
+	if code != 0 || !strings.Contains(out, "would delete 099-removed.mp3, not in the feed") || !strings.Contains(out, "show: 1 to delete (6 episodes)") {
+		t.Errorf("--delete --dry-run exited %d:\n%s", code, out)
+	}
+	if _, ok := listing()["099-removed.mp3"]; !ok {
+		t.Error("--delete --dry-run deleted 099-removed.mp3")
+	}
+	out, code = run("audio", "download", "show", outputDir, "--sync", "--delete", "--feed-dir", feedRoot)
+	if code != 0 || !strings.Contains(out, "show: 1 deleted (6 episodes)") {
+		t.Errorf("--delete exited %d:\n%s", code, out)
+	}
+	delete(want, "099-removed.mp3")
+	if got := listing(); !reflect.DeepEqual(got, want) {
+		t.Errorf("items/ after --delete:\n got %v\nwant %v", got, want)
+	}
+
+	// A feed.csv cut down to one episode: --delete would delete five files
+	// and keep one, so it stops, changing nothing, unless forced.
+	writeFeed(t, feedRoot, "show", `{"title":"Show"}`, rows[0])
+	out, code = run("audio", "download", "show", outputDir, "--sync", "--delete", "--feed-dir", feedRoot)
+	if code == 0 || !strings.Contains(out, "--delete would delete 5 files and keep 1") {
+		t.Errorf("--delete on a cut-down feed exited %d, want it to stop:\n%s", code, out)
+	}
+	if got := listing(); !reflect.DeepEqual(got, want) {
+		t.Errorf("stopped --delete changed items/: %v", got)
+	}
+	out, code = run("audio", "download", "show", outputDir, "--sync", "--delete", "--force", "--feed-dir", feedRoot)
+	if code != 0 || !strings.Contains(out, "show: 5 deleted (1 episodes)") {
+		t.Errorf("--delete --force exited %d:\n%s", code, out)
+	}
+	if got := listing(); !reflect.DeepEqual(got, map[string]int64{"001-pilot.mp3": 100}) {
+		t.Errorf("items/ after --delete --force: %v", got)
+	}
+	for _, args := range [][]string{{"--delete"}, {"--sync", "--force"}} {
+		if out, code := run(append([]string{"audio", "download", "show", outputDir, "--feed-dir", feedRoot}, args...)...); code == 0 {
+			t.Errorf("%v should fail:\n%s", args, out)
+		}
+	}
+
 	// Given the feed's own folder rather than the one holding it.
 	out, code = run("audio", "download", "show", filepath.Join(outputDir, "show"), "--sync", "--dry-run", "--feed-dir", feedRoot)
 	if code == 0 || !strings.Contains(out, "<dir> is the folder holding show/, so try "+outputDir) {
