@@ -154,7 +154,7 @@ With a `site.json` in the feed directory, `publish` also puts an `index.html` at
 {
   "title": "My Podcasts",
   "description": "Shows I've saved, in case they disappear.",
-  "favourites": ["fin-vs-history", "rsk-xfm"]
+  "favourites": ["example-show", "another-show"]
 }
 ```
 
