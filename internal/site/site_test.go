@@ -87,8 +87,8 @@ func TestRenderPage(t *testing.T) {
 		`2 shows · 1,235 episodes`,
 		`Adam&#39;s &lt;Show&gt;`,
 		`Radio &amp; that`,
-		`<span>1,234 episodes</span> · <span>2003–2011</span> · <span>latest 26 Jun 2011</span>`,
-		`<span>1 episode</span> · <span>2024</span> · <span>latest 1 Mar 2024</span>`,
+		`<span>1,234 episodes · 2003–2011</span><span>latest 26 Jun 2011</span>`,
+		`<span>1 episode · 2024</span><span>latest 1 Mar 2024</span>`,
 		`data-latest="2011-06-26"`,
 		`src="adam/thumb.jpg"`,
 		`value="https://example.com/adam/feed.xml"`,
@@ -123,7 +123,7 @@ func TestRenderPage(t *testing.T) {
 
 func TestRenderLeavesOutWhatAShowLacks(t *testing.T) {
 	page := render(t, site.Show{Slug: "bare", Title: "Bare", FeedURL: "https://example.com/bare/feed.xml"})
-	for _, unwanted := range []string{`class="author"`, `class="desc"`, `class="website"`, "· latest", `data-latest="0001`} {
+	for _, unwanted := range []string{`class="author"`, `class="desc"`, `class="website"`, ">latest", `data-latest="0001`} {
 		if strings.Contains(page, unwanted) {
 			t.Errorf("page has %s for a show without one", unwanted)
 		}
