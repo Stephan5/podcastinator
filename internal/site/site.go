@@ -32,6 +32,9 @@ type Config struct {
 	// Description says what the site is, under the title and in the page's
 	// meta description. Optional.
 	Description string `json:"description,omitempty"`
+	// Favourites are the slugs of the feeds listed first, under
+	// "Favourites", in this order. Optional.
+	Favourites []string `json:"favourites,omitempty"`
 }
 
 // Load reads feedDir's site.json, returning nil if there isn't one.
@@ -53,6 +56,17 @@ func Load(feedDir string) (*Config, error) {
 	if cfg.Title == "" {
 		return nil, fmt.Errorf("%s: \"title\" is required", path)
 	}
+	seen := map[string]bool{}
+	var favs []string
+	for _, slug := range cfg.Favourites {
+		slug = strings.TrimSpace(slug)
+		if slug == "" || seen[slug] {
+			continue
+		}
+		seen[slug] = true
+		favs = append(favs, slug)
+	}
+	cfg.Favourites = favs
 	return &cfg, nil
 }
 
@@ -101,10 +115,33 @@ func (s Show) Apps() []App {
 	}
 }
 
-// Render returns the page listing shows, sorted by title.
+// Render returns the page listing shows: cfg's favourites first, in its
+// order, then the rest sorted by title. A favourite that isn't one of shows
+// is an error.
 func Render(cfg Config, shows []Show) ([]byte, error) {
 	sorted := append([]Show(nil), shows...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sortKey(sorted[i].Title) < sortKey(sorted[j].Title) })
+
+	bySlug := map[string]Show{}
+	for _, s := range sorted {
+		bySlug[s.Slug] = s
+	}
+	isFav := map[string]bool{}
+	var favourites []Show
+	for _, slug := range cfg.Favourites {
+		s, ok := bySlug[slug]
+		if !ok {
+			return nil, fmt.Errorf("%s: favourite %q isn't a feed", Filename, slug)
+		}
+		isFav[slug] = true
+		favourites = append(favourites, s)
+	}
+	var rest []Show
+	for _, s := range sorted {
+		if !isFav[s.Slug] {
+			rest = append(rest, s)
+		}
+	}
 
 	total := 0
 	for _, s := range sorted {
@@ -114,12 +151,19 @@ func Render(cfg Config, shows []Show) ([]byte, error) {
 		Title       string
 		Description string
 		Summary     string
-		Shows       []Show
+		Favourites  []Show
+		// Rest are the shows that aren't favourites, which the page splits
+		// into recently updated and the archive.
+		Rest []Show
+		// Shows are every show, favourites first, for the details panel.
+		Shows []Show
 	}{
 		Title:       cfg.Title,
 		Description: cfg.Description,
 		Summary:     plural(len(sorted), "show") + " · " + plural(total, "episode"),
-		Shows:       sorted,
+		Favourites:  favourites,
+		Rest:        rest,
+		Shows:       append(append([]Show(nil), favourites...), rest...),
 	}
 
 	var buf bytes.Buffer

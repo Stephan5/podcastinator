@@ -1471,7 +1471,7 @@ func TestSiteWritesPreview(t *testing.T) {
 		`<p class="tagline">Shows worth keeping.</p>`,
 		`content="noindex, nofollow"`,
 		"2 shows · 3 episodes",
-		"2 episodes · 2002–2009 · latest 6 Jul 2009",
+		"<span>2 episodes</span> · <span>2002–2009</span> · <span>latest 6 Jul 2009</span>",
 		`src="good-show/thumb.jpg"`,
 		`src="odd-art/image.jpg"`,
 		`value="https://podcasts.example.com/good-show/feed.xml"`,
