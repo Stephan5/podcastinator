@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -13,6 +14,7 @@ import (
 func newBuildCmd() *cobra.Command {
 	var exclude []string
 	var concurrency int
+	var verbose bool
 
 	cmd := &cobra.Command{
 		Use:     "build [feed...]",
@@ -35,6 +37,9 @@ to be reachable. A 5xx or a dropped connection is retried twice. --concurrency
 sets how many run at once; lower it if a host rate-limits you. Leaves feed.xml
 alone if nothing in it has changed.
 
+Prints a line per feed saying what happened to it; --verbose also prints the
+show's details and each episode's title, date, URL and length.
+
 feed.xml is stamped with a hash of feed.csv, feed.json and hosting.json, so
 publish can refuse a feed that wasn't rebuilt after they changed.
 
@@ -42,7 +47,8 @@ Examples:
   podcastinator build
   podcastinator build example-show
   podcastinator build --exclude some-feed,another-feed
-  podcastinator build --concurrency 4`,
+  podcastinator build --concurrency 4
+  podcastinator build example-show --verbose`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if concurrency < 1 {
 				return fmt.Errorf("--concurrency must be at least 1, got %d", concurrency)
@@ -60,14 +66,12 @@ Examples:
 					if len(args) > 0 {
 						return fmt.Errorf("feed %q has no %s", f.slug, csvFilename)
 					}
-					fmt.Printf("Skipping %q: no %s.\n\n", f.slug, csvFilename)
+					fmt.Printf("%s: skipped, no %s\n", f.slug, csvFilename)
 					continue
 				}
-				printHeading("Building: " + f.slug)
-				if err := buildFeed(feedDirAbs, f, concurrency); err != nil {
+				if err := buildFeed(feedDirAbs, f, concurrency, verbose); err != nil {
 					return fmt.Errorf("feed %q: %w", f.slug, err)
 				}
-				fmt.Println()
 			}
 			return nil
 		},
@@ -75,11 +79,18 @@ Examples:
 
 	cmd.Flags().StringSliceVar(&exclude, "exclude", nil, "Feeds to skip when building every feed")
 	cmd.Flags().IntVar(&concurrency, "concurrency", feedrss.DefaultConcurrency, "HEAD requests to make at once")
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every episode, not just a line per feed")
 	return cmd
 }
 
-// buildFeed writes f's feed.xml.
-func buildFeed(feedDirAbs string, f feed, concurrency int) error {
+// buildFeed writes f's feed.xml and prints a line saying what it did. Verbose
+// also prints a heading, the show's details and every episode.
+func buildFeed(feedDirAbs string, f feed, concurrency int, verbose bool) error {
+	if verbose {
+		printHeading("Building: " + f.slug)
+		defer fmt.Println()
+	}
+
 	feedURL, imageURL := f.cfg.FeedURL, f.cfg.ImageURL
 
 	// Self-hosted feeds default to their URLs in the bucket.
@@ -100,8 +111,10 @@ func buildFeed(feedDirAbs string, f feed, concurrency int) error {
 			hosting.Filename, feedDirAbs)
 	}
 
-	if err := ensureGUIDs(f); err != nil {
+	if assigned, err := ensureGUIDs(f); err != nil {
 		return err
+	} else if assigned > 0 {
+		fmt.Printf("%s: gave %d episode(s) a GUID in %s\n", f.slug, assigned, csvFilename)
 	}
 	hash, err := inputsHash(feedDirAbs, f)
 	if err != nil {
@@ -121,19 +134,23 @@ func buildFeed(feedDirAbs string, f feed, concurrency int) error {
 	}
 	opts.SetDefaults()
 
-	fmt.Printf("Title:       %q\n", opts.Title)
-	fmt.Printf("Description: %q\n", opts.Description)
-	fmt.Printf("Author:      %q\n", opts.Author)
-	fmt.Printf("Website:     %q\n", opts.WebsiteURL)
-	fmt.Printf("Image URL:   %q\n", opts.ImageURL)
-	fmt.Printf("Feed URL:    %q\n\n", opts.FeedURL)
+	var logger io.Writer = io.Discard
+	if verbose {
+		logger = os.Stdout
+		fmt.Printf("Title:       %q\n", opts.Title)
+		fmt.Printf("Description: %q\n", opts.Description)
+		fmt.Printf("Author:      %q\n", opts.Author)
+		fmt.Printf("Website:     %q\n", opts.WebsiteURL)
+		fmt.Printf("Image URL:   %q\n", opts.ImageURL)
+		fmt.Printf("Feed URL:    %q\n\n", opts.FeedURL)
+	}
 
 	records, err := f.records()
 	if err != nil {
 		return fmt.Errorf("read CSV: %w", err)
 	}
 
-	xmlBytes, err := feedrss.Build(opts, records, os.Stdout)
+	xmlBytes, err := feedrss.Build(opts, records, logger)
 	if err != nil {
 		return fmt.Errorf("build RSS: %w", err)
 	}
@@ -141,7 +158,7 @@ func buildFeed(feedDirAbs string, f feed, concurrency int) error {
 	outputFile := f.xmlPath()
 	if existing, err := os.ReadFile(outputFile); err == nil {
 		if feedrss.HashContent(existing) == feedrss.HashContent(xmlBytes) {
-			fmt.Println("No changes detected. Skipping update.")
+			fmt.Printf("%s: no changes (%d episodes)\n", f.slug, len(records))
 			return nil
 		}
 	}
@@ -150,7 +167,9 @@ func buildFeed(feedDirAbs string, f feed, concurrency int) error {
 	}
 
 	rel, _ := filepath.Rel(feedDirAbs, outputFile)
-	fmt.Printf("Wrote %s (%d episodes).\n", rel, len(records))
-	fmt.Printf("Once published, check it at https://validator.livewire.io with %s\n", opts.FeedURL)
+	fmt.Printf("%s: wrote %s (%d episodes)\n", f.slug, rel, len(records))
+	if verbose {
+		fmt.Printf("Once published, check it at https://validator.livewire.io with %s\n", opts.FeedURL)
+	}
 	return nil
 }

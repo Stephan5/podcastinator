@@ -131,6 +131,7 @@ func newUpdateCmd() *cobra.Command {
 	var (
 		build       bool
 		concurrency int
+		verbose     bool
 	)
 
 	cmd := &cobra.Command{
@@ -150,6 +151,7 @@ would, which needs AWS credentials that can write audio; a feed that doesn't
 keeps its source URLs. Then any feed whose feed.xml is out of date is built.
 Both steps pick up where an earlier run that failed left off, even when there
 are no new episodes. Without --build, run "audio upload" and build yourself.
+--verbose prints every episode as it's built, as "build --verbose" does.
 
 Examples:
   podcastinator update
@@ -178,7 +180,7 @@ Examples:
 					return fmt.Errorf("feed %q: %w", f.slug, err)
 				}
 				if build {
-					if err := uploadAndBuild(cmd.Context(), feedDirAbs, f, concurrency); err != nil {
+					if err := uploadAndBuild(cmd.Context(), feedDirAbs, f, concurrency, verbose); err != nil {
 						return fmt.Errorf("feed %q: %w", f.slug, err)
 					}
 				}
@@ -189,12 +191,13 @@ Examples:
 
 	cmd.Flags().BoolVar(&build, "build", false, "Also upload new episodes' audio, for feeds that host theirs, and build")
 	cmd.Flags().IntVar(&concurrency, "concurrency", feedrss.DefaultConcurrency, "HEAD requests to make at once when building")
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every episode when building, not just a line per feed")
 	return cmd
 }
 
 // uploadAndBuild uploads f's audio if it hosts some already and any isn't
 // yet, then builds f if its feed.xml is out of date.
-func uploadAndBuild(ctx context.Context, feedDirAbs string, f feed, concurrency int) error {
+func uploadAndBuild(ctx context.Context, feedDirAbs string, f feed, concurrency int, verbose bool) error {
 	host, err := hosting.Load(feedDirAbs)
 	if err != nil {
 		return err
@@ -221,13 +224,10 @@ func uploadAndBuild(ctx context.Context, feedDirAbs string, f feed, concurrency 
 		fmt.Printf("%s: feed.xml is up to date\n", f.slug)
 		return nil
 	}
-	fmt.Println()
-	printHeading("Building: " + f.slug)
-	if err := buildFeed(feedDirAbs, f, concurrency); err != nil {
-		return err
+	if verbose {
+		fmt.Println()
 	}
-	fmt.Println()
-	return nil
+	return buildFeed(feedDirAbs, f, concurrency, verbose)
 }
 
 func updateFeed(f feed) error {

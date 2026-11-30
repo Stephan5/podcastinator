@@ -74,8 +74,10 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config) error {
 	baseHTTPDst := host.BaseURL() + "/" + keyRoot
 
 	// Fix each episode's GUID before its URL changes.
-	if err := ensureGUIDs(f); err != nil {
+	if assigned, err := ensureGUIDs(f); err != nil {
 		return err
+	} else if assigned > 0 {
+		fmt.Printf("Gave %d episode(s) a GUID in %s.\n\n", assigned, csvFilename)
 	}
 	records, err := f.records()
 	if err != nil {

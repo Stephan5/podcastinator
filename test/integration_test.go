@@ -348,6 +348,42 @@ func TestBuildAllFeeds(t *testing.T) {
 	}
 }
 
+// TestBuildVerbose checks build prints a line per feed, and every episode only
+// with --verbose.
+func TestBuildVerbose(t *testing.T) {
+	audio := audioServer(t)
+	feedRoot := t.TempDir()
+	writeHosting(t, feedRoot)
+	writeFeed(t, feedRoot, "myshow", `{"title":"My Show"}`,
+		episode("Ep1", "Sat, 29 Jun 2002 03:00:00 GMT", audio+"/ep.mp3?id=1"),
+		episode("Ep2", "Sat, 06 Jul 2002 03:00:00 GMT", audio+"/ep.mp3?id=2"))
+	os.MkdirAll(filepath.Join(feedRoot, "empty"), 0755)
+	os.WriteFile(filepath.Join(feedRoot, "empty", "feed.json"), []byte(`{"title":"Empty"}`), 0644)
+
+	out, code := run("build", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("build exited %d:\n%s", code, out)
+	}
+	for _, want := range []string{"myshow: gave 2 episode(s) a GUID in feed.csv", "myshow: wrote myshow/feed.xml (2 episodes)", "empty: skipped, no feed.csv"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Ep1") || strings.Contains(out, "Building:") {
+		t.Errorf("expected no per-episode output without --verbose:\n%s", out)
+	}
+
+	out, code = run("build", "--verbose", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("build --verbose exited %d:\n%s", code, out)
+	}
+	for _, want := range []string{"Building: myshow", `Title: "Ep1"`, "myshow: no changes (2 episodes)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q with --verbose:\n%s", want, out)
+		}
+	}
+}
+
 func TestBuildExclude(t *testing.T) {
 	audio := audioServer(t)
 	feedRoot := t.TempDir()
@@ -696,7 +732,7 @@ func TestUpdateBuild(t *testing.T) {
 
 	items = append([]string{sourceItem(srv.URL, "Episode Two", "Tue, 02 Jan 2024 09:00:00 GMT", "")}, items...)
 	out, code := run("update", "--build", "--feed-dir", feedRoot)
-	if code != 0 || !strings.Contains(out, "1 new episode(s)") || !strings.Contains(out, "Building: bill-ben") {
+	if code != 0 || !strings.Contains(out, "1 new episode(s)") || !strings.Contains(out, "bill-ben: wrote bill-ben/feed.xml (2 episodes)") {
 		t.Fatalf("update --build exited %d:\n%s", code, out)
 	}
 	if strings.Contains(out, "Uploading audio") {
@@ -756,7 +792,7 @@ func TestBuildKeepsPublishedGUIDs(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("build exited %d:\n%s", code, out)
 	}
-	if !strings.Contains(out, "Gave 3 episode(s) a GUID") {
+	if !strings.Contains(out, "old-show: gave 3 episode(s) a GUID") {
 		t.Errorf("expected build to report the GUIDs it assigned:\n%s", out)
 	}
 
@@ -1344,7 +1380,7 @@ func TestUpdateBuildUploadsHostedFeed(t *testing.T) {
 
 	items = append([]string{sourceItem(srv.URL, "Episode Two", "Tue, 02 Jan 2024 09:00:00 GMT", "")}, items...)
 	out, code := run("update", "bill-ben", "--build", "--feed-dir", feedRoot)
-	if code != 0 || !strings.Contains(out, "Uploading audio: bill-ben") || !strings.Contains(out, "Building: bill-ben") {
+	if code != 0 || !strings.Contains(out, "Uploading audio: bill-ben") || !strings.Contains(out, "bill-ben: wrote bill-ben/feed.xml") {
 		t.Fatalf("update --build exited %d:\n%s", code, out)
 	}
 	csv, _ := os.ReadFile(filepath.Join(feedRoot, "bill-ben", "feed.csv"))

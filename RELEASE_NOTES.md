@@ -2,6 +2,12 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Changed
+
+* **`build` prints a line per feed rather than every episode**: `myshow: wrote myshow/feed.xml (42 episodes)`, `myshow: no changes (42 episodes)` or `myshow: skipped, no feed.csv`, plus a line when it gives episodes GUIDs. `--verbose` (`-v`) brings back the show's details and each episode's title, date, URL and length. `update --build` takes `--verbose` too.
+
 ## 0.16.0
 
 ### Fixed
