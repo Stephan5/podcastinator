@@ -237,6 +237,11 @@ func TestRenderFavourites(t *testing.T) {
 	if strings.Contains(archive, `data-slug="a"`) || strings.Contains(archive, `data-slug="c"`) || !strings.Contains(archive, `data-slug="b"`) {
 		t.Errorf("want only b in the archive:\n%s", archive)
 	}
+	// Counts are worked out again in the browser, once recently updated
+	// shows move out of the archive.
+	if !strings.Contains(favs, `Favourites <span class="count mono">2</span>`) || !strings.Contains(archive, `Archive <span class="count mono" id="archive-count">1</span>`) {
+		t.Error("want counts of 2 favourites and 1 archived show")
+	}
 	// The first favourite's details start visible.
 	if !strings.Contains(page, `<article class="show" data-slug="c" aria-labelledby="title-c">`) {
 		t.Error("the first favourite's details should start visible")
