@@ -164,15 +164,12 @@ func runPublish(ctx context.Context, feedDirAbs string, host *hosting.Config, sl
 	}
 
 	if built != nil {
-		// Not fatal: the feeds are up, and serving the page at the root needs
-		// the CDN set up for it, which publish can't do.
-		siteURL := host.BaseURL() + "/"
-		if host.Prefix != "" {
-			siteURL = host.URL(site.IndexFile)
-		}
+		// Checks index.html itself rather than the root, which only serves
+		// the page once the CDN's default root object is set. Not fatal: the
+		// feeds are up.
+		siteURL := host.URL(site.IndexFile)
 		if err := s3util.ValidateURL(siteURL); err != nil {
-			fmt.Printf("Warning: the index page isn't reachable at %s (%v). Serving it at the root "+
-				"needs the CDN's default root object set to %s.\n", siteURL, err, site.IndexFile)
+			fmt.Printf("Warning: the index page isn't reachable at %s (%v).\n", siteURL, err)
 		} else {
 			fmt.Printf("Site:        %s\n", siteURL)
 		}

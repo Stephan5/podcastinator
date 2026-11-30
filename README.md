@@ -158,7 +158,7 @@ With a `site.json` in the feed directory, `publish` also puts an `index.html` at
 
 `description` is optional; it goes under the title and in the page's meta description.
 
-The page is rebuilt from every feed's `feed.json` and `feed.xml` on each `publish`, so it's never out of date with the feeds, and nothing extra goes in the repo. Each feed also gets a `thumb.jpg`, its cover art cut to 400px square for the page. The page carries `noindex`, so search engines leave it out, but anyone with the address can see it. To serve it at `https://<domain>/`, set the CloudFront default root object to `index.html`; `publish` warns if the page isn't reachable. `podcastinator site <dir>` writes the page and thumbnails to a directory to look at first.
+The page is rebuilt from every feed's `feed.json` and `feed.xml` on each `publish`, so it's never out of date with the feeds, and nothing extra goes in the repo. Each feed also gets a `thumb.jpg`, its cover art cut to 400px square for the page. The page carries `noindex`, so search engines leave it out, but anyone with the address can see it. It's always at `https://<domain>/index.html`, which `publish` checks and prints; to serve it at `https://<domain>/` as well, set the CloudFront default root object to `index.html`. `podcastinator site <dir>` writes the page and thumbnails to a directory to look at first.
 
 ### Moving a feed
 
