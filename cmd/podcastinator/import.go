@@ -132,6 +132,7 @@ func newUpdateCmd() *cobra.Command {
 		build       bool
 		concurrency int
 		verbose     bool
+		archiving   archiveFlags
 	)
 
 	cmd := &cobra.Command{
@@ -151,7 +152,8 @@ would, which needs AWS credentials that can write audio; a feed that doesn't
 keeps its source URLs. Then any feed whose feed.xml is out of date is built.
 Both steps pick up where an earlier run that failed left off, even when there
 are no new episodes. Without --build, run "audio upload" and build yourself.
---verbose prints every episode as it's uploaded and built, as "audio upload
+The upload archives episodes as "audio upload" does, with an archive.json or
+--archive <dir>; --no-archive skips that. --verbose prints every episode as it's uploaded and built, as "audio upload
 --verbose" and "build --verbose" do.
 
 Examples:
@@ -162,9 +164,18 @@ Examples:
 			if concurrency < 1 {
 				return fmt.Errorf("--concurrency must be at least 1, got %d", concurrency)
 			}
+			if archiving.set() && !build {
+				return fmt.Errorf("--archive and --no-archive need --build")
+			}
 			feedDirAbs, err := resolveFeedDir()
 			if err != nil {
 				return err
+			}
+			var arch *archiver
+			if build {
+				if arch, err = resolveArchiver(feedDirAbs, archiving); err != nil {
+					return err
+				}
 			}
 			feeds, err := selectFeeds(feedDirAbs, args, nil)
 			if err != nil {
@@ -181,7 +192,7 @@ Examples:
 					return fmt.Errorf("feed %q: %w", f.slug, err)
 				}
 				if build {
-					if err := uploadAndBuild(cmd.Context(), feedDirAbs, f, concurrency, verbose); err != nil {
+					if err := uploadAndBuild(cmd.Context(), feedDirAbs, f, arch, concurrency, verbose); err != nil {
 						return fmt.Errorf("feed %q: %w", f.slug, err)
 					}
 				}
@@ -193,12 +204,13 @@ Examples:
 	cmd.Flags().BoolVar(&build, "build", false, "Also upload new episodes' audio, for feeds that host theirs, and build")
 	cmd.Flags().IntVar(&concurrency, "concurrency", feedrss.DefaultConcurrency, "HEAD requests to make at once when building")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every episode when uploading and building")
+	archiving.register(cmd)
 	return cmd
 }
 
 // uploadAndBuild uploads f's audio if it hosts some already and any isn't
-// yet, then builds f if its feed.xml is out of date.
-func uploadAndBuild(ctx context.Context, feedDirAbs string, f feed, concurrency int, verbose bool) error {
+// yet, archiving it with arch, then builds f if its feed.xml is out of date.
+func uploadAndBuild(ctx context.Context, feedDirAbs string, f feed, arch *archiver, concurrency int, verbose bool) error {
 	host, err := hosting.Load(feedDirAbs)
 	if err != nil {
 		return err
@@ -213,7 +225,7 @@ func uploadAndBuild(ctx context.Context, feedDirAbs string, f feed, concurrency 
 				fmt.Println()
 				printHeading("Uploading audio: " + f.slug)
 			}
-			if _, err := runAudioUpload(ctx, f, host, verbose); err != nil {
+			if _, err := runAudioUpload(ctx, f, host, arch, verbose); err != nil {
 				return err
 			}
 		}

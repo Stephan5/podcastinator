@@ -1711,3 +1711,193 @@ func TestPublishUploadsSite(t *testing.T) {
 		t.Fatalf("audio prune exited %d (thumb.jpg reported as an orphan?):\n%s", code, out)
 	}
 }
+
+// TestAudioUploadArchives checks audio upload, with an archive.json, keeps
+// each episode it downloads in the archive and uploads it from there, in
+// the layout audio download --sync keeps up to date.
+func TestAudioUploadArchives(t *testing.T) {
+	bucket := s3TestBucket(t)
+	prefix := fmt.Sprintf("it-archive-%d", os.Getpid())
+	cdn := fakeCDN(t, bucket)
+
+	var (
+		mu   sync.Mutex
+		gets []string
+	)
+	audio := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			mu.Lock()
+			gets = append(gets, r.URL.Path)
+			mu.Unlock()
+		}
+		http.ServeFile(w, r, "testdata/test.mp3")
+	}))
+	defer audio.Close()
+	mp3, _ := os.ReadFile("testdata/test.mp3")
+
+	feedRoot := t.TempDir()
+	archiveRoot := t.TempDir()
+	os.WriteFile(filepath.Join(feedRoot, "hosting.json"), []byte(fmt.Sprintf(
+		`{"bucket":%q,"region":"eu-west-2","prefix":%q,"public_url":%q}`, bucket, prefix, cdn.URL)), 0644)
+	os.WriteFile(filepath.Join(feedRoot, "archive.json"), []byte(fmt.Sprintf(`{"dir":%q}`, archiveRoot)), 0644)
+	dir := writeFeed(t, feedRoot, "show", `{"title":"Show"}`,
+		episode("Ep1", "Sat, 29 Jun 2002 03:00:00 GMT", audio.URL+"/ep1.mp3"),
+		episode("Ep2", "Sat, 06 Jul 2002 03:00:00 GMT", audio.URL+"/ep2.mp3"),
+		episode("Ep3", "Sat, 13 Jul 2002 03:00:00 GMT", "file://ep3.mp3"))
+	os.WriteFile(filepath.Join(dir, "ep3.mp3"), mp3, 0644)
+	items := filepath.Join(archiveRoot, "show", "items")
+
+	// Ep1 is in the archive already, from a run that stopped before uploading it.
+	os.MkdirAll(items, 0755)
+	os.WriteFile(filepath.Join(items, "1-ep1.mp3"), mp3, 0644)
+
+	out, code := run("audio", "upload", "show", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("audio upload exited %d:\n%s", code, out)
+	}
+	for _, want := range []string{
+		`show: episode 1, "Ep1": already in the archive, uploading it to S3`,
+		`show: episode 2, "Ep2": downloading to the archive and uploading to S3`,
+		`show: episode 3, "Ep3": uploading the local file to S3 and copying it to the archive`,
+		"show: archived 2 episode(s) to " + filepath.Join(archiveRoot, "show"),
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "aren't in the archive") {
+		t.Errorf("expected every episode in the archive:\n%s", out)
+	}
+	// Each episode is downloaded once, and Ep1, already archived, not at all.
+	if strings.Join(gets, ",") != "/ep2.mp3" {
+		t.Errorf("expected only Ep2 downloaded, once; got %v", gets)
+	}
+	for _, name := range []string{"1-ep1.mp3", "2-ep2.mp3", "3-ep3.mp3"} {
+		if data, err := os.ReadFile(filepath.Join(items, name)); err != nil || !bytes.Equal(data, mp3) {
+			t.Errorf("expected %s in the archive: %v", name, err)
+		}
+		// The archived copy is what was uploaded.
+		resp, err := http.Head(cdn.URL + "/" + prefix + "/show/" + name)
+		if err != nil || resp.ContentLength != int64(len(mp3)) {
+			t.Errorf("expected %s in the bucket: %v", name, err)
+		}
+		if err == nil {
+			resp.Body.Close()
+		}
+	}
+	localCSV, _ := os.ReadFile(filepath.Join(archiveRoot, "show", "local.csv"))
+	if !strings.Contains(string(localCSV), "\x1ffile://items/2-ep2.mp3\x1f") {
+		t.Errorf("expected local.csv pointing at the archive:\n%s", localCSV)
+	}
+	if _, err := os.Stat(filepath.Join(archiveRoot, "show", "feed.csv")); err != nil {
+		t.Errorf("expected the feed's files copied to the archive: %v", err)
+	}
+
+	// audio download --sync recognises the archive as its own.
+	out, code = run("audio", "download", "show", archiveRoot, "--sync", "--dry-run", "--feed-dir", feedRoot)
+	if code != 0 || !strings.Contains(out, "show: up to date (3 episodes)") {
+		t.Errorf("expected --sync to find the archive up to date, exit %d:\n%s", code, out)
+	}
+
+	// An episode in the bucket but not the archive isn't downloaded again,
+	// but is pointed out.
+	os.Remove(filepath.Join(items, "2-ep2.mp3"))
+	out, code = run("audio", "upload", "show", "--feed-dir", feedRoot)
+	want := "show: 1 episode(s) aren't in the archive; podcastinator audio download show " + archiveRoot + " --sync fetches them"
+	if code != 0 || !strings.Contains(out, want) {
+		t.Errorf("expected %q, exit %d:\n%s", want, code, out)
+	}
+
+	// --no-archive skips it.
+	out, code = run("audio", "upload", "show", "--no-archive", "--feed-dir", feedRoot)
+	if code != 0 || strings.Contains(out, "archive") {
+		t.Errorf("expected --no-archive to leave the archive alone, exit %d:\n%s", code, out)
+	}
+
+	// An excluded feed isn't archived.
+	other := t.TempDir()
+	os.WriteFile(filepath.Join(feedRoot, "archive.json"), []byte(fmt.Sprintf(`{"dir":%q,"exclude":["show"]}`, other)), 0644)
+	out, code = run("audio", "upload", "show", "--feed-dir", feedRoot)
+	if _, err := os.Stat(filepath.Join(other, "show")); code != 0 || err == nil {
+		t.Errorf("expected an excluded feed not archived, exit %d:\n%s", code, out)
+	}
+}
+
+// TestUpdateBuildArchives checks update --build --archive archives the new
+// episodes it uploads.
+func TestUpdateBuildArchives(t *testing.T) {
+	bucket := s3TestBucket(t)
+	prefix := fmt.Sprintf("it-update-archive-%d", os.Getpid())
+	cdn := fakeCDN(t, bucket)
+
+	var items []string
+	srv := sourceServer(t, &items)
+	items = []string{sourceItem(srv.URL, "Episode One", "Mon, 01 Jan 2024 09:00:00 GMT", "")}
+
+	feedRoot := t.TempDir()
+	archiveRoot := t.TempDir()
+	os.WriteFile(filepath.Join(feedRoot, "hosting.json"), []byte(fmt.Sprintf(
+		`{"bucket":%q,"region":"eu-west-2","prefix":%q,"public_url":%q}`, bucket, prefix, cdn.URL)), 0644)
+	if out, code := run("import", srv.URL+"/feed.rss", "--feed-dir", feedRoot); code != 0 {
+		t.Fatalf("import exited %d:\n%s", code, out)
+	}
+	if out, code := run("audio", "upload", "bill-ben", "--feed-dir", feedRoot); code != 0 {
+		t.Fatalf("audio upload exited %d:\n%s", code, out)
+	}
+
+	items = append([]string{sourceItem(srv.URL, "Episode Two", "Tue, 02 Jan 2024 09:00:00 GMT", "")}, items...)
+	out, code := run("update", "bill-ben", "--build", "--archive", archiveRoot, "--feed-dir", feedRoot)
+	if code != 0 || !strings.Contains(out, `bill-ben: episode 2, "Episode Two": downloading to the archive and uploading to S3`) {
+		t.Fatalf("update --build --archive exited %d:\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(archiveRoot, "bill-ben", "items", "2-episode-two.mp3")); err != nil {
+		t.Errorf("expected Episode Two in the archive: %v", err)
+	}
+	if !strings.Contains(out, "bill-ben: 1 episode(s) aren't in the archive") {
+		t.Errorf("expected Episode One, uploaded before, pointed out as missing:\n%s", out)
+	}
+}
+
+// TestArchiveConfigErrors checks archive.json and the archive flags are
+// checked before anything is uploaded.
+func TestArchiveConfigErrors(t *testing.T) {
+	feedRoot := t.TempDir()
+	writeHosting(t, feedRoot)
+	writeFeed(t, feedRoot, "show", `{"title":"Show","source":"https://example.com/feed.rss"}`,
+		episode("Ep1", "Sat, 29 Jun 2002 03:00:00 GMT", "https://example.com/ep1.mp3"))
+	archiveJSON := filepath.Join(feedRoot, "archive.json")
+	missing := filepath.Join(t.TempDir(), "unplugged")
+
+	for _, tc := range []struct {
+		name, archive string
+		args          []string
+		want          string
+	}{
+		{"missing folder", fmt.Sprintf(`{"dir":%q}`, missing), []string{"audio", "upload", "show"},
+			"archive.json archives to " + missing + ", which doesn't exist: create it, or plug in the drive it's on, or pass --no-archive"},
+		{"missing --archive folder", "", []string{"audio", "upload", "show", "--archive", missing},
+			"archive folder " + missing + " not found"},
+		{"relative folder", `{"dir":"archive"}`, []string{"audio", "upload", "show"},
+			`"dir" must be an absolute path or start with ~/`},
+		{"unknown exclude", fmt.Sprintf(`{"dir":%q,"exclude":["nope"]}`, t.TempDir()), []string{"audio", "upload", "show"},
+			`"exclude": no feed "nope"`},
+		{"both flags", "", []string{"audio", "upload", "show", "--archive", "/tmp", "--no-archive"},
+			"--archive and --no-archive can't be used together"},
+		{"update without --build", "", []string{"update", "show", "--archive", "/tmp"},
+			"--archive and --no-archive need --build"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			os.Remove(archiveJSON)
+			if tc.archive != "" {
+				os.WriteFile(archiveJSON, []byte(tc.archive), 0644)
+			}
+			out, code := run(append(tc.args, "--feed-dir", feedRoot)...)
+			if code == 0 || !strings.Contains(out, tc.want) {
+				t.Errorf("expected failure with %q, exit %d:\n%s", tc.want, code, out)
+			}
+		})
+	}
+	if _, err := os.Stat(missing); err == nil {
+		t.Errorf("expected the missing folder not to be created")
+	}
+}
