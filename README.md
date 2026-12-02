@@ -37,6 +37,7 @@ To make a feed by hand rather than importing one, [`example/`](example) is a com
 feed/
   hosting.json        ← where feeds are hosted (shared by every feed)
   site.json           ← optional: publish an index page of every feed
+  archive.json        ← optional: keep a local copy of the audio you upload
   example-show/
     feed.json         ← title, description, author, website
     feed.csv          ← one row per episode
@@ -257,10 +258,10 @@ The last two are only needed for the [index page](#index-page); with a prefix, t
 |-----------|----------------------------------------------|-----------------------------------------------------------------------|
 | Set up    | `init [--bucket b --public-url u]`           | Creates `feed/` and `hosting.json`                                    |
 | Import    | `import <url\|file> [--slug s] [--force]`    | Creates a feed from an existing podcast's RSS feed                    |
-|           | `update [feed...] [--build]`                 | Adds new episodes from each feed's `source`, and with `--build` uploads and builds them |
+|           | `update [feed...] [--build]`                 | Adds new episodes from each feed's `source`, and with `--build` uploads, archives and builds them |
 | Generate  | `build [feed...] [--exclude a,b] [--concurrency n]` | Builds `feed.xml` from `feed.csv` and `feed.json`                     |
 |           | `dates <feed> --from <format>`               | Rewrites a hand-written CSV's dates as RFC 2822                       |
-| Self-host | `audio upload <feed>`                        | Copies a feed's episodes into the bucket and points its CSV at them   |
+| Self-host | `audio upload <feed> [--archive dir]`        | Copies a feed's episodes into the bucket, and a local archive, and points its CSV at them |
 |           | `audio prune <feed> [--delete]`              | Finds audio in the bucket the CSV no longer points at                 |
 |           | `audio download <feed> <dir>`                | Downloads a feed's episodes for safekeeping                           |
 |           | `publish [feed...] [--dry-run]`              | Uploads feeds and cover art to the bucket, and the index page if there's a `site.json` |
@@ -288,7 +289,7 @@ podcastinator update example-show --build    # and upload and build it
 
 Re-fetches each feed's `source` and appends the episodes dated after the newest one in its CSV. It matches on date rather than URL, because self-hosted episodes no longer have their source URLs.
 
-`--build` gets each feed ready to publish as well. A feed that hosts its audio, meaning any of its episodes is already in the bucket, has the rest uploaded as `audio upload` would, which needs AWS credentials that can write audio. A feed that doesn't host its audio keeps its source URLs, so run `audio upload` once by hand to start hosting a feed. Then any feed whose `feed.xml` is out of date is built; `--concurrency` works as it does for `build`. Both steps resume where a failed run left off, even when there's nothing new. Without `--build`, run `audio upload` and `build` afterwards.
+`--build` gets each feed ready to publish as well. A feed that hosts its audio, meaning any of its episodes is already in the bucket, has the rest uploaded as `audio upload` would, which needs AWS credentials that can write audio, and [archived](#archiving-audio) if there's an `archive.json` (or `--archive <dir>`; `--no-archive` skips it). A feed that doesn't host its audio keeps its source URLs, so run `audio upload` once by hand to start hosting a feed. Then any feed whose `feed.xml` is out of date is built; `--concurrency` works as it does for `build`. Both steps resume where a failed run left off, even when there's nothing new. Without `--build`, run `audio upload` and `build` afterwards.
 
 ### `build`
 
@@ -317,6 +318,28 @@ podcastinator audio upload example-show
 Downloads each episode that isn't already in the bucket, uploads it to `<prefix>/<slug>/` with a numbered, slugified name (`001-episode-title.mp3`) and an audio `Content-Type`, and rewrites the CSV with the new URLs. Local `file://` URLs, relative to the feed directory, are uploaded directly, and an episode already in the bucket by its S3 URL is pointed at its `public_url` one. Episodes keep their GUIDs, so subscribers don't see moved episodes as new.
 
 The CSV is saved after each episode, so a run that fails partway, or is stopped, keeps what it uploaded; run it again to carry on. A download that fails partway is tried up to three times. An episode whose file is already at its destination, from a run that stopped before saving the CSV, is pointed at it without being downloaded again, unless its size differs from the source's.
+
+#### Archiving audio
+
+With an `archive.json` in the feed directory, `audio upload` keeps a copy of every episode it downloads, so you have the audio locally as well as in the bucket without downloading it twice:
+
+```json
+{
+  "dir": "~/Podcasts/archive",
+  "exclude": ["some-feed"]
+}
+```
+
+Each episode is downloaded to `<dir>/<feed>/items/`, under the name it gets in the bucket (`001-episode-title.mp3`), then uploaded from there. Episodes uploaded from a local `file://` URL are copied in too. It copies the feed's files alongside and writes `local.csv`, the same layout as [`audio download`](#audio-download), so `audio download <feed> <dir> --sync` brings the archive up to date later. An episode already in the archive at the source's size isn't downloaded again, so a run stopped between the download and the upload carries on from the archive.
+
+| Key       | Required | What it is                                                                 |
+|-----------|----------|----------------------------------------------------------------------------|
+| `dir`     | Yes      | The folder holding each feed's archive. An absolute path or one starting with `~/`, never relative, which would put the audio in the repo. |
+| `exclude` | No       | Feeds not to archive, by directory name. A name that isn't a feed stops `audio upload`. |
+
+If `dir` doesn't exist, as when it's on a drive that isn't plugged in, `audio upload` stops before uploading anything rather than creating it. `--no-archive` skips archiving for one run, and `--archive <dir>` archives to another folder, ignoring `archive.json`. `update --build` takes both.
+
+Episodes already in the bucket aren't downloaded again just to archive them: `audio upload` says how many aren't in the archive, and `audio download <feed> <dir> --sync` fetches them. `publish` and CI never read `archive.json`, so it's safe to commit.
 
 ### `audio prune`
 

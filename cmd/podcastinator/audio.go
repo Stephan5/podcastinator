@@ -37,7 +37,10 @@ which only writes feeds and cover art.`,
 }
 
 func newAudioUploadCmd() *cobra.Command {
-	var verbose bool
+	var (
+		verbose   bool
+		archiving archiveFlags
+	)
 	cmd := &cobra.Command{
 		Use:   "upload <feed>",
 		Short: "Copy a feed's episodes into the bucket and point its CSV at them",
@@ -54,6 +57,15 @@ are under public_url from hosting.json.
 Episodes keep their GUIDs, so subscribers don't see moved episodes as new.
 The CSV is saved after each episode, so a failed run can be resumed by
 running it again. Run build afterwards.
+
+With an archive.json in the feed directory, or --archive <dir>, it keeps a
+copy of each episode it downloads or uploads from a local file, in
+<dir>/<feed>/items/ under its name in the bucket: each is downloaded there
+first, then uploaded from there. It copies the feed's files alongside and
+writes local.csv, as audio download does, so audio download --sync can
+bring the archive up to date later. Episodes already in the bucket aren't
+downloaded again; audio download --sync fetches those. --no-archive skips
+archiving for one run.
 
 Prints a line for each episode it uploads, moves or repoints; --verbose also
 prints the bucket and every episode's source and destination, including those
@@ -72,7 +84,11 @@ already in place.`,
 			if err != nil {
 				return err
 			}
-			updated, err := runAudioUpload(cmd.Context(), f, host, verbose)
+			arch, err := resolveArchiver(feedDirAbs, archiving)
+			if err != nil {
+				return err
+			}
+			updated, err := runAudioUpload(cmd.Context(), f, host, arch, verbose)
 			if err != nil {
 				return err
 			}
@@ -83,16 +99,32 @@ already in place.`,
 		},
 	}
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print every episode, including those already in the bucket")
+	archiving.register(cmd)
 	return cmd
 }
 
 // runAudioUpload uploads f's audio to the bucket and returns how many episodes'
 // URLs it changed in feed.csv. It prints a line for each episode it does
-// something with; verbose prints every episode in full.
-func runAudioUpload(ctx context.Context, f feed, host *hosting.Config, verbose bool) (int, error) {
+// something with; verbose prints every episode in full. With an archiver,
+// each episode it downloads or uploads from a local file is kept in the
+// archive too.
+func runAudioUpload(ctx context.Context, f feed, host *hosting.Config, arch *archiver, verbose bool) (int, error) {
 	bucket, region := host.Bucket, host.Region
 	keyRoot := host.KeyRoot(f.slug)
 	baseHTTPDst := host.BaseURL() + "/" + keyRoot
+
+	archiveDir, err := arch.feedDir(f.slug)
+	if err != nil {
+		return 0, err
+	}
+	itemsDir := ""
+	if archiveDir != "" {
+		itemsDir = filepath.Join(archiveDir, "items")
+		if err := os.MkdirAll(itemsDir, 0755); err != nil {
+			return 0, fmt.Errorf("create archive folder: %w", err)
+		}
+	}
+	archived := 0
 
 	// Fix each episode's GUID before its URL changes.
 	if assigned, err := ensureGUIDs(f); err != nil {
@@ -113,6 +145,9 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config, verbose b
 		fmt.Printf("Bucket:        %q\n", bucket)
 		fmt.Printf("Region:        %q\n", region)
 		fmt.Printf("Key root:      %q\n", keyRoot)
+		if archiveDir != "" {
+			fmt.Printf("Archive:       %q\n", archiveDir)
+		}
 		fmt.Printf("Episodes:      %d\n\n", itemCount)
 	}
 
@@ -203,7 +238,32 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config, verbose b
 				return 0, err
 			}
 			// Uploaded by an earlier run that stopped before rewriting the CSV.
-			if dstSize > 0 && (srcSize < 0 || srcSize == dstSize) {
+			uploaded := dstSize > 0 && (srcSize < 0 || srcSize == dstSize)
+			if itemsDir != "" {
+				localPath := filepath.Join(itemsDir, dstFilename)
+				inArchive := haveFile(localPath, srcSize)
+				switch {
+				case uploaded && inArchive:
+					action("already uploaded to S3 and archived by an earlier run, pointing at it")
+				case uploaded:
+					action("already uploaded to S3 by an earlier run, downloading it to the archive")
+				case inArchive:
+					action("already in the archive, uploading it to S3")
+				default:
+					action("downloading to the archive and uploading to S3")
+				}
+				if !inArchive {
+					if err := downloadFileRetrying(encodedSrc, localPath); err != nil {
+						return 0, fmt.Errorf("download item %d to the archive: %w", num, err)
+					}
+					archived++
+				}
+				if !uploaded {
+					if err := uploadFileRetrying(ctx, s3Client, localPath, bucket, dstKey, audioContentType(ext)); err != nil {
+						return 0, fmt.Errorf("upload item %d: %w", num, err)
+					}
+				}
+			} else if uploaded {
 				action("already uploaded to S3 by an earlier run, pointing at it")
 			} else {
 				action("downloading and uploading to S3")
@@ -217,12 +277,23 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config, verbose b
 			newURL = httpDstURL
 
 		case strings.HasPrefix(srcURL, "file://"):
-			action("uploading the local file to S3")
 			localPath := strings.TrimPrefix(srcURL, "file://")
 			if !filepath.IsAbs(localPath) {
 				localPath = filepath.Join(f.dir, localPath)
 			}
-			if err := uploadFile(ctx, s3Client, localPath, bucket, dstKey, audioContentType(ext)); err != nil {
+			if itemsDir != "" {
+				action("uploading the local file to S3 and copying it to the archive")
+				copied, err := archiveLocalFile(localPath, filepath.Join(itemsDir, dstFilename))
+				if err != nil {
+					return 0, fmt.Errorf("item %d: copy to the archive: %w", num, err)
+				}
+				if copied {
+					archived++
+				}
+			} else {
+				action("uploading the local file to S3")
+			}
+			if err := uploadFileRetrying(ctx, s3Client, localPath, bucket, dstKey, audioContentType(ext)); err != nil {
 				return 0, err
 			}
 			if err := s3util.ValidateURL(httpDstURL); err != nil {
@@ -259,7 +330,97 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config, verbose b
 	} else {
 		fmt.Printf("%s: updated %d episode(s) in %s\n", f.slug, updated, csvFilename)
 	}
+	if archiveDir != "" {
+		if err := finishArchive(f, arch, archiveDir, records, archived); err != nil {
+			return updated, err
+		}
+	}
 	return updated, nil
+}
+
+// finishArchive writes the archive's copy of the feed's files and local.csv,
+// and says how many episodes it archived and how many it's missing.
+func finishArchive(f feed, arch *archiver, archiveDir string, records []feedcsv.Record, archived int) error {
+	if err := writeLocalCopy(f, archiveDir, records); err != nil {
+		return fmt.Errorf("archive: %w", err)
+	}
+	if archived > 0 {
+		fmt.Printf("%s: archived %d episode(s) to %s\n", f.slug, archived, archiveDir)
+	}
+	missing := 0
+	seen := map[string]bool{}
+	for _, rec := range records {
+		name := localFilename(rec)
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		if !haveFile(filepath.Join(archiveDir, "items", name), -1) {
+			missing++
+		}
+	}
+	if missing > 0 {
+		fmt.Printf("%s: %d episode(s) aren't in the archive; podcastinator audio download %s %s --sync fetches them\n",
+			f.slug, missing, f.slug, arch.shown)
+	}
+	return nil
+}
+
+// haveFile reports whether path is a file of size bytes, or when size is
+// unknown (-1), a file that isn't empty.
+func haveFile(path string, size int64) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	if size < 0 {
+		return info.Size() > 0
+	}
+	return info.Size() == size
+}
+
+// archiveLocalFile copies src to dst unless dst is src or already a copy
+// of it, by size, and reports whether it copied it.
+func archiveLocalFile(src, dst string) (bool, error) {
+	srcInfo, err := os.Stat(src)
+	if err != nil {
+		return false, err
+	}
+	if dstInfo, err := os.Stat(dst); err == nil && (os.SameFile(srcInfo, dstInfo) || dstInfo.Size() == srcInfo.Size()) {
+		return false, nil
+	}
+	part := dst + partSuffix
+	if err := copyFile(src, part); err != nil {
+		os.Remove(part)
+		return false, err
+	}
+	return true, os.Rename(part, dst)
+}
+
+// uploadAttempts is how many times uploadFileRetrying tries.
+const uploadAttempts = 3
+
+// uploadFileRetrying is uploadFile, tried up to three times.
+func uploadFileRetrying(ctx context.Context, client *s3util.Client, path, bucket, key, contentType string) error {
+	var err error
+	for attempt := 1; attempt <= uploadAttempts; attempt++ {
+		if attempt > 1 {
+			wait := time.Duration(attempt-1) * 5 * time.Second
+			fmt.Printf("  Warning: %v. Retrying in %s.\n", err, wait)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(wait):
+			}
+		}
+		if err = uploadFile(ctx, client, path, bucket, key, contentType); err == nil {
+			return nil
+		}
+		if _, statErr := os.Stat(path); statErr != nil {
+			return err
+		}
+	}
+	return err
 }
 
 func uploadFile(ctx context.Context, client *s3util.Client, path, bucket, key, contentType string) error {
@@ -854,7 +1015,9 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer out.Close()
 	_, err = io.Copy(out, in)
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
 	return err
 }
