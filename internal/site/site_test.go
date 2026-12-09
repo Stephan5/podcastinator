@@ -2,9 +2,11 @@ package site_test
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
+	_ "image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,7 +59,7 @@ func date(s string) time.Time {
 
 func render(t *testing.T, shows ...site.Show) string {
 	t.Helper()
-	out, err := site.Render(site.Config{Title: "Karl's <Feeds>", Description: "Shows I've <kept> & more"}, shows)
+	out, err := site.Render(site.Config{Title: "Karl's <Feeds>", Description: "Shows I've <kept> & more"}, shows, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +201,7 @@ func TestThumbnailRejectsNonJPEG(t *testing.T) {
 }
 
 func TestRenderWithoutDescription(t *testing.T) {
-	out, err := site.Render(site.Config{Title: "Karl's Feeds"}, nil)
+	out, err := site.Render(site.Config{Title: "Karl's Feeds"}, nil, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +217,7 @@ func TestRenderFavourites(t *testing.T) {
 		return site.Show{Slug: slug, Title: title, FeedURL: "https://example.com/" + slug + "/feed.xml", Episodes: 2, First: date("2019-01-01"), Latest: date("2021-05-01")}
 	}
 	shows := []site.Show{show("a", "A"), show("b", "B"), show("c", "C")}
-	out, err := site.Render(site.Config{Title: "Feeds", Favourites: []string{"c", "a"}}, shows)
+	out, err := site.Render(site.Config{Title: "Feeds", Favourites: []string{"c", "a"}}, shows, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +249,7 @@ func TestRenderFavourites(t *testing.T) {
 		t.Error("the first favourite's details should start visible")
 	}
 
-	if _, err := site.Render(site.Config{Title: "Feeds", Favourites: []string{"nope"}}, shows); err == nil || !strings.Contains(err.Error(), `"nope"`) {
+	if _, err := site.Render(site.Config{Title: "Feeds", Favourites: []string{"nope"}}, shows, "", false); err == nil || !strings.Contains(err.Error(), `"nope"`) {
 		t.Errorf("want an error naming the unknown favourite, got %v", err)
 	}
 }
@@ -256,5 +258,53 @@ func TestRenderWithoutFavourites(t *testing.T) {
 	page := render(t, site.Show{Slug: "a", Title: "A", FeedURL: "https://example.com/a/feed.xml"})
 	if strings.Contains(page, "favourites-label") {
 		t.Error("page has a favourites section without any favourites")
+	}
+}
+
+func TestCard(t *testing.T) {
+	cover := testJPEG(t, 400, 400)
+	out, err := site.Card("Karl's <Feeds>", "Shows I've kept", "3 shows · 9 episodes", [][]byte{cover, cover})
+	if errors.Is(err, site.ErrNoBrowser) {
+		t.Skip(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, _, err := image.Decode(bytes.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := img.Bounds().Size(); got.X != 1200 || got.Y != 630 {
+		t.Errorf("card is %v, want 1200x630", got)
+	}
+	if p := os.Getenv("CARD_OUT"); p != "" {
+		os.WriteFile(p, out, 0644)
+	}
+}
+
+func TestRenderLinkPreview(t *testing.T) {
+	out, err := site.Render(site.Config{Title: "Feeds"}, nil, "https://example.com/pods/", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`<meta property="og:title" content="Feeds">`,
+		`<meta property="og:description" content="0 shows · 0 episodes">`,
+		`<meta property="og:url" content="https://example.com/pods/">`,
+		`<meta property="og:image" content="https://example.com/pods/og-image.png">`,
+		`<meta name="twitter:card" content="summary_large_image">`,
+	} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("page lacks %s", want)
+		}
+	}
+	for _, noCard := range [][]any{{"https://example.com/pods/", false}, {"", true}} {
+		out, err = site.Render(site.Config{Title: "Feeds"}, nil, noCard[0].(string), noCard[1].(bool))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(out), "og:image") || !strings.Contains(string(out), "og:title") {
+			t.Errorf("%v: the page should keep og:title but drop og:image", noCard)
+		}
 	}
 }

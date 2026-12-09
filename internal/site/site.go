@@ -115,10 +115,11 @@ func (s Show) Apps() []App {
 	}
 }
 
-// Render returns the page listing shows: cfg's favourites first, in its
+// Render returns the page listing shows, whose public URL is pageURL (ending
+// in "/", or "" if unknown), with a link preview image if withCard: cfg's favourites first, in its
 // order, then the rest sorted by title. A favourite that isn't one of shows
 // is an error.
-func Render(cfg Config, shows []Show) ([]byte, error) {
+func Render(cfg Config, shows []Show, pageURL string, withCard bool) ([]byte, error) {
 	sorted := append([]Show(nil), shows...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sortKey(sorted[i].Title) < sortKey(sorted[j].Title) })
 
@@ -143,15 +144,14 @@ func Render(cfg Config, shows []Show) ([]byte, error) {
 		}
 	}
 
-	total := 0
-	for _, s := range sorted {
-		total += s.Episodes
-	}
 	data := struct {
-		Title       string
-		Description string
-		Summary     string
-		Favourites  []Show
+		// URL is the page's public URL, ending in "/", and CardURL the link
+		// preview image beside it. Each is empty if there isn't one.
+		URL, CardURL string
+		Title        string
+		Description  string
+		Summary      string
+		Favourites   []Show
 		// Rest are the shows that aren't favourites, which the page splits
 		// into recently updated and the archive.
 		Rest []Show
@@ -160,10 +160,15 @@ func Render(cfg Config, shows []Show) ([]byte, error) {
 	}{
 		Title:       cfg.Title,
 		Description: cfg.Description,
-		Summary:     plural(len(sorted), "show") + " · " + plural(total, "episode"),
+		Summary:     Summary(sorted),
 		Favourites:  favourites,
 		Rest:        rest,
 		Shows:       append(append([]Show(nil), favourites...), rest...),
+	}
+
+	data.URL = pageURL
+	if pageURL != "" && withCard {
+		data.CardURL = pageURL + CardFile
 	}
 
 	var buf bytes.Buffer
@@ -171,6 +176,15 @@ func Render(cfg Config, shows []Show) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// Summary is "3 shows · 120 episodes".
+func Summary(shows []Show) string {
+	total := 0
+	for _, s := range shows {
+		total += s.Episodes
+	}
+	return plural(len(shows), "show") + " · " + plural(total, "episode")
 }
 
 // sortKey orders titles case-insensitively, ignoring a leading "The".

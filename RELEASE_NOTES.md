@@ -4,6 +4,10 @@ Newest first. A release's description on GitHub is its section here.
 
 ## Unreleased
 
+### Added
+
+* **Sharing the index page URL in a messaging app shows a preview card.** `publish` draws an `og-image.png` styled like the site, with its title, description, show and episode counts and the cover art of up to four feeds, uploads it beside `index.html`, and the page now carries the Open Graph tags that point at it. Publish again to get it; `site <dir>` writes it too. If publishing uses a restricted role, add `<bucket>/og-image.png` to its `s3:GetObject`/`s3:PutObject` resources (the README's policy has it). It needs Chrome, Chromium or Brave installed (set `PODCASTINATOR_CHROME` if it isn't found) and a `hosting.json`, since the card's URL has to be absolute; without either, `publish` warns and the page has no preview image. Apps cache previews, so an already-shared link can take a while to update.
+
 ### Changed
 
 * **Built with Go 1.27.5**, up from 1.27.3, for the latest standard library fixes. Nothing to do if you install a release binary; if you build from source, you need Go 1.27.5 or newer.

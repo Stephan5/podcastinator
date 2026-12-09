@@ -30,6 +30,7 @@ var publishedContentTypes = map[string]string{
 const (
 	indexContentType = "text/html; charset=utf-8"
 	thumbContentType = "image/jpeg"
+	cardContentType  = "image/png"
 )
 
 func newPublishCmd() *cobra.Command {
@@ -186,6 +187,11 @@ func publishSite(ctx context.Context, pub publisher, host *hosting.Config, built
 	for _, slug := range built.thumbs {
 		rel := slug + "/" + site.ThumbFile
 		if err := pub.put(ctx, rel, host.Key(rel), built.files[rel], thumbContentType, imageCacheControl); err != nil {
+			return err
+		}
+	}
+	if card, ok := built.files[site.CardFile]; ok {
+		if err := pub.put(ctx, site.CardFile, host.Key(site.CardFile), card, cardContentType, feedCacheControl); err != nil {
 			return err
 		}
 	}

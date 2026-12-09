@@ -151,6 +151,8 @@ To move an existing public bucket behind CloudFront: add the OAC to the origin a
 
 With a `site.json` in the feed directory, `publish` also puts an `index.html` at the root of the bucket (under the prefix) listing every feed: its cover art, host, description, episode count and the years it spans, with buttons to subscribe in Apple Podcasts, Overcast, Pocket Casts or AntennaPod and to copy the feed URL. Favourites are listed first. Shows with an episode in the last year come next under "Recently updated", newest first, worked out in the browser so that stays right between publishes. On a phone, tapping a show opens a sheet with its buttons, and only the apps available on that phone are shown.
 
+The page also has link-preview tags, so sharing its URL in a messaging app shows a card. `publish` draws the card, `og-image.png`, from a page styled like the site, with its title, `description`, show and episode counts and the cover art of up to four feeds (favourites first), and uploads it beside `index.html`. It screenshots that page in headless Chrome (Chrome, Chromium or Brave, found on your `PATH` or in `/Applications`, or named by `PODCASTINATOR_CHROME`) and needs a `hosting.json`, which is where the page's public URL comes from. Without either, `publish` warns and the page has no preview image.
+
 ```json
 {
   "title": "My Podcasts",
@@ -243,14 +245,15 @@ Give the role an inline policy that can only touch the feed files, so a bad push
         "arn:aws:s3:::<bucket>/*/feed.xml",
         "arn:aws:s3:::<bucket>/*/image.jpg",
         "arn:aws:s3:::<bucket>/*/thumb.jpg",
-        "arn:aws:s3:::<bucket>/index.html"
+        "arn:aws:s3:::<bucket>/index.html",
+        "arn:aws:s3:::<bucket>/og-image.png"
       ]
     }
   ]
 }
 ```
 
-The last two are only needed for the [index page](#index-page); with a prefix, the page is `<prefix>/index.html`. `s3:ListBucket` lets `publish` tell a missing file (404) from a forbidden one; `s3:GetObject` covers the `HeadObject` it uses to skip unchanged files.
+The last three are only needed for the [index page](#index-page); with a prefix, the page and its preview image are `<prefix>/index.html` and `<prefix>/og-image.png`. `s3:ListBucket` lets `publish` tell a missing file (404) from a forbidden one; `s3:GetObject` covers the `HeadObject` it uses to skip unchanged files.
 
 ## Commands
 

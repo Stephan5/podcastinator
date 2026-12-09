@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Stephan5/podcastinator/internal/dateutil"
 	"github.com/Stephan5/podcastinator/internal/feedrss"
@@ -104,12 +105,44 @@ func buildSite(cfg site.Config, host *hosting.Config, feeds []feed) (*builtSite,
 		shows = append(shows, show)
 	}
 
-	index, err := site.Render(cfg, shows)
+	pageURL := ""
+	if host != nil {
+		pageURL = strings.TrimSuffix(host.URL(site.IndexFile), site.IndexFile)
+		card, err := site.Card(cfg.Title, cfg.Description, site.Summary(shows), previewCovers(cfg, feeds, built.files))
+		if err != nil {
+			fmt.Printf("Warning: no link preview image (%v).\n", err)
+		} else {
+			built.files[site.CardFile] = card
+		}
+	}
+	_, hasCard := built.files[site.CardFile]
+	index, err := site.Render(cfg, shows, pageURL, hasCard)
 	if err != nil {
 		return nil, err
 	}
 	built.index = index
 	return built, nil
+}
+
+// previewCovers are up to four feeds' thumbnails for the link preview image:
+// favourites first, in order, then the rest by slug.
+func previewCovers(cfg site.Config, feeds []feed, files map[string][]byte) [][]byte {
+	var covers [][]byte
+	add := func(slug string) {
+		for _, name := range []string{site.ThumbFile, "image.jpg"} {
+			if data, ok := files[slug+"/"+name]; ok {
+				covers = append(covers, data)
+				return
+			}
+		}
+	}
+	for _, slug := range cfg.Favourites {
+		add(slug)
+	}
+	for _, f := range feeds {
+		add(f.slug)
+	}
+	return covers
 }
 
 // siteShow describes f for the page, from its feed.json and the episodes in
