@@ -2,6 +2,12 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Changed
+
+* **The link preview card breaks its description at commas.** A description of two clauses, such as "A small archive of podcasts and radio shows, just in case they vanish.", now wraps with a line to each clause instead of in the middle of one, and lines are balanced so there's no short tail. Publish again to get it; the card is only re-uploaded if its text or covers changed, and this changes how it's drawn, so the next publish after upgrading uploads it once.
+
 ## 0.20.2
 
 ### Fixed
