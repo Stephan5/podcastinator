@@ -2,6 +2,12 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Changed
+
+* **The link preview card's cassette is a plain outline.** It no longer sits on a filled amber tile, and it's the same amber as the page's cassette, so the title and the film reels carry the card. The footer cassette on the index page uses the same line weight. Publish again to get it; the card is re-uploaded once, since its drawing changed.
+
 ## 0.20.3
 
 ### Changed

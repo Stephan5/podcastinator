@@ -11,8 +11,8 @@
 html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
 body { position: relative; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--text); font-family: 'DM Sans', system-ui, -apple-system, sans-serif; line-height: 1.4; }
 .text { width: 720px; display: flex; flex-direction: column; align-items: center; gap: 24px; text-align: center; }
-.mark { width: 88px; height: 88px; display: flex; align-items: center; justify-content: center; border-radius: 22px; background: var(--amber); color: var(--bg); }
-.mark svg { width: 62px; height: 62px; }
+.mark { width: 88px; height: 88px; display: flex; align-items: center; justify-content: center; color: var(--amber); }
+.mark svg { width: 88px; height: 88px; }
 h1 { margin: 0; font-size: 84px; line-height: 1.02; font-weight: 700; letter-spacing: -0.03em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tagline { margin: 0; font-size: 30px; line-height: 1.4; color: var(--muted); text-wrap: balance; }
 .clause { display: inline-block; }
@@ -28,7 +28,7 @@ h1 { margin: 0; font-size: 84px; line-height: 1.02; font-weight: 700; letter-spa
 </head>
 <body>
 <div class="text">
-<div class="mark"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linejoin="round"><rect x="3" y="7" width="26" height="18" rx="3.5" stroke-width="2.6"/><circle cx="11" cy="14.5" r="3" stroke-width="2.2"/><circle cx="21" cy="14.5" r="3" stroke-width="2.2"/><path d="M11 11.5h10M7.5 25l1.8-3.6h13.4l1.8 3.6" stroke-width="2.2"/></svg></div>
+<div class="mark"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linejoin="round"><rect x="3" y="7" width="26" height="18" rx="3.5" stroke-width="2"/><circle cx="11" cy="14.5" r="3" stroke-width="2"/><circle cx="21" cy="14.5" r="3" stroke-width="2"/><path d="M11 11.5h10M7.5 25l1.8-3.6h13.4l1.8 3.6" stroke-width="2"/></svg></div>
 <h1>{{.Title}}</h1>
 {{- with .Description}}
 <p class="tagline">{{range clauses .}}<span class="clause">{{.}}</span> {{end}}</p>
