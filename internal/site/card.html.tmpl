@@ -14,7 +14,7 @@ body { display: flex; align-items: center; gap: 64px; padding: 0 72px; backgroun
 .mark { width: 88px; height: 88px; display: flex; align-items: center; justify-content: center; border-radius: 22px; background: var(--amber); color: var(--bg); }
 .mark svg { width: 62px; height: 62px; }
 h1 { margin: 0; font-size: 84px; line-height: 1.02; font-weight: 700; letter-spacing: -0.03em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.tagline { margin: 0; font-size: 30px; line-height: 1.4; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tagline { margin: 0; font-size: 30px; line-height: 1.4; color: var(--muted); }
 .summary { margin: 0; font-family: 'DM Mono', ui-monospace, monospace; font-size: 24px; color: var(--muted); }
 .covers { flex: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
 .cover { padding: 14px; border: 2px solid var(--line); border-radius: 22px; background: var(--surface); }
@@ -37,5 +37,14 @@ h1 { margin: 0; font-size: 84px; line-height: 1.02; font-weight: 700; letter-spa
 {{- end}}
 </div>
 {{- end}}
+<script>
+// Shrinks the description until the text fits the card, so it's never cut off.
+// shortcut: stops at 18px, so a description over ~300 characters still
+// overflows; shorten it then.
+document.fonts.ready.then(function () {
+  var text = document.querySelector('.text'), tagline = document.querySelector('.tagline');
+  for (var size = 30; tagline && size > 18 && text.getBoundingClientRect().height > 630 - 100; size--) tagline.style.fontSize = size + 'px';
+});
+</script>
 </body>
 </html>

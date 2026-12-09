@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Stephan5/podcastinator/internal/dateutil"
 	"github.com/Stephan5/podcastinator/internal/feedrss"
@@ -108,7 +109,7 @@ func buildSite(cfg site.Config, host *hosting.Config, feeds []feed) (*builtSite,
 	pageURL := ""
 	if host != nil {
 		pageURL = strings.TrimSuffix(host.URL(site.IndexFile), site.IndexFile)
-		card, err := site.Card(cfg.Title, cfg.Description, site.Summary(shows), previewCovers(cfg, feeds, built.files))
+		card, err := site.Card(cfg.Title, cfg.Description, site.Summary(shows), previewCovers(cfg, shows, built.files))
 		if err != nil {
 			fmt.Printf("Warning: no link preview image (%v).\n", err)
 		} else {
@@ -124,23 +125,17 @@ func buildSite(cfg site.Config, host *hosting.Config, feeds []feed) (*builtSite,
 	return built, nil
 }
 
-// previewCovers are up to four feeds' thumbnails for the link preview image:
-// favourites first, in order, then the rest by slug.
-func previewCovers(cfg site.Config, feeds []feed, files map[string][]byte) [][]byte {
+// previewCovers are up to four feeds' thumbnails for the link preview image,
+// in site.CoverOrder.
+func previewCovers(cfg site.Config, shows []site.Show, files map[string][]byte) [][]byte {
 	var covers [][]byte
-	add := func(slug string) {
+	for _, slug := range site.CoverOrder(cfg, shows, time.Now()) {
 		for _, name := range []string{site.ThumbFile, "image.jpg"} {
 			if data, ok := files[slug+"/"+name]; ok {
 				covers = append(covers, data)
-				return
+				break
 			}
 		}
-	}
-	for _, slug := range cfg.Favourites {
-		add(slug)
-	}
-	for _, f := range feeds {
-		add(f.slug)
 	}
 	return covers
 }

@@ -308,3 +308,18 @@ func TestRenderLinkPreview(t *testing.T) {
 		}
 	}
 }
+
+func TestCoverOrder(t *testing.T) {
+	now := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	shows := []site.Show{
+		{Slug: "a", Latest: now.AddDate(-3, 0, 0)},
+		{Slug: "b", Latest: now.AddDate(0, -2, 0)},
+		{Slug: "c", Latest: now.AddDate(-5, 0, 0)},
+		{Slug: "d", Latest: now.AddDate(0, -1, 0)},
+		{Slug: "e", Latest: now.AddDate(0, -11, 0)},
+	}
+	got := site.CoverOrder(site.Config{Favourites: []string{"c", "b"}}, shows, now)
+	if want := "c b d e a"; strings.Join(got, " ") != want {
+		t.Errorf("order is %v, want %s", got, want)
+	}
+}

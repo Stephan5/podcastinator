@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"time"
 )
 
 // CardFile is the link-preview image, at the root of the site beside
@@ -18,6 +20,32 @@ const CardFile = "og-image.png"
 
 // ErrNoBrowser is returned by Card when there's no Chrome to draw it with.
 var ErrNoBrowser = errors.New("no Chrome found to draw it with; set PODCASTINATOR_CHROME to its path")
+
+// CoverOrder is the slugs of shows in the order the card picks their covers:
+// favourites, then the shows with an episode in the year to now, newest
+// first (as the page's "Recently updated"), then the rest as given.
+func CoverOrder(cfg Config, shows []Show, now time.Time) []string {
+	var order []string
+	seen := map[string]bool{}
+	add := func(slug string) {
+		if !seen[slug] {
+			seen[slug] = true
+			order = append(order, slug)
+		}
+	}
+	for _, slug := range cfg.Favourites {
+		add(slug)
+	}
+	recent := slices.DeleteFunc(slices.Clone(shows), func(s Show) bool { return s.Latest.Before(now.AddDate(-1, 0, 0)) })
+	slices.SortStableFunc(recent, func(a, b Show) int { return b.Latest.Compare(a.Latest) })
+	for _, s := range recent {
+		add(s.Slug)
+	}
+	for _, s := range shows {
+		add(s.Slug)
+	}
+	return order
+}
 
 //go:embed card.html.tmpl
 var cardSource string
