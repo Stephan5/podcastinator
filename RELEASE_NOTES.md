@@ -2,6 +2,12 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Changed
+
+* **Built with Go 1.27.5**, up from 1.27.3, for the latest standard library fixes. Nothing to do if you install a release binary; if you build from source, you need Go 1.27.5 or newer.
+
 ## 0.19.0
 
 ### Added
