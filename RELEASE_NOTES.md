@@ -2,11 +2,17 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Changed
+
+* **The link preview card has a new look and picks its covers differently.** It's now the icon, title, description and counts centred, with a reel of film down each side holding up to twelve covers, in place of the grid of four. Covers are your favourites, then recently updated shows, then random ones, so the card changes each time you publish. A long description is shrunk to fit rather than cut off. Publish again to get it.
+
 ## 0.20.0
 
 ### Added
 
-* **Sharing the index page URL in a messaging app shows a preview card.** `publish` draws an `og-image.png` styled like the site, with its title, description, show and episode counts and the cover art of up to twelve feeds (favourites, then recently updated ones, then random ones, so it changes each publish) in reels of film down either side, uploads it beside `index.html`, and the page now carries the Open Graph tags that point at it. Publish again to get it; `site <dir>` writes it too. If publishing uses a restricted role, add `<bucket>/og-image.png` to its `s3:GetObject`/`s3:PutObject` resources (the README's policy has it). It needs Chrome, Chromium or Brave installed (set `PODCASTINATOR_CHROME` if it isn't found) and a `hosting.json`, since the card's URL has to be absolute; without either, `publish` warns and the page has no preview image. Apps cache previews, so an already-shared link can take a while to update.
+* **Sharing the index page URL in a messaging app shows a preview card.** `publish` draws an `og-image.png` styled like the site, with its title, description, show and episode counts and the cover art of up to four feeds, uploads it beside `index.html`, and the page now carries the Open Graph tags that point at it. Publish again to get it; `site <dir>` writes it too. If publishing uses a restricted role, add `<bucket>/og-image.png` to its `s3:GetObject`/`s3:PutObject` resources (the README's policy has it). It needs Chrome, Chromium or Brave installed (set `PODCASTINATOR_CHROME` if it isn't found) and a `hosting.json`, since the card's URL has to be absolute; without either, `publish` warns and the page has no preview image. Apps cache previews, so an already-shared link can take a while to update.
 
 ### Changed
 
