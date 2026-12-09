@@ -23,8 +23,9 @@ var ErrNoBrowser = errors.New("no Chrome found to draw it with; set PODCASTINATO
 
 // CoverOrder is the slugs of shows in the order the card picks their covers:
 // favourites, then the shows with an episode in the year to now, newest
-// first (as the page's "Recently updated"), then the rest as given.
-func CoverOrder(cfg Config, shows []Show, now time.Time) []string {
+// first (as the page's "Recently updated"), then the rest, which shuffle puts
+// in random order (math/rand/v2's Shuffle).
+func CoverOrder(cfg Config, shows []Show, now time.Time, shuffle func(n int, swap func(i, j int))) []string {
 	var order []string
 	seen := map[string]bool{}
 	add := func(slug string) {
@@ -41,9 +42,11 @@ func CoverOrder(cfg Config, shows []Show, now time.Time) []string {
 	for _, s := range recent {
 		add(s.Slug)
 	}
+	rest := len(order)
 	for _, s := range shows {
 		add(s.Slug)
 	}
+	shuffle(len(order)-rest, func(i, j int) { order[rest+i], order[rest+j] = order[rest+j], order[rest+i] })
 	return order
 }
 
@@ -53,17 +56,27 @@ var cardSource string
 var cardPage = template.Must(template.New("card").Parse(cardSource))
 
 // cardHTML is the card as a 1200×630 page styled like the site: title,
-// description, summary and up to four of covers (JPEGs), which it embeds.
+// description, summary and up to twelve of covers (JPEGs), which it embeds in
+// reels of film either side.
 func cardHTML(title, description, summary string, covers [][]byte) ([]byte, error) {
-	var uris []template.URL
-	for _, c := range covers[:min(len(covers), 4)] {
-		uris = append(uris, template.URL("data:image/jpeg;base64,"+base64.StdEncoding.EncodeToString(c)))
+	// Covers alternate between the left and right reels; each reel has six
+	// frames, blank where there's no cover.
+	reels := map[string][]template.URL{"left": make([]template.URL, 6), "right": make([]template.URL, 6)}
+	for i, c := range covers[:min(len(covers), 12)] {
+		side := "left"
+		if i%2 == 1 {
+			side = "right"
+		}
+		reels[side][i/2] = template.URL("data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(c))
+	}
+	if len(covers) == 0 {
+		reels = nil
 	}
 	var buf bytes.Buffer
 	err := cardPage.Execute(&buf, struct {
 		Title, Description, Summary string
-		Covers                      []template.URL
-	}{title, description, summary, uris})
+		Reels                       map[string][]template.URL
+	}{title, description, summary, reels})
 	return buf.Bytes(), err
 }
 

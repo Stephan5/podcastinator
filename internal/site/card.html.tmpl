@@ -6,19 +6,23 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
 <style>
-:root { --bg: #0c0d10; --surface: #16181d; --line: #262a31; --text: #f4f4f5; --muted: #a1a1aa; --amber: #fbbf24; }
+:root { --bg: #0c0d10; --surface: #16181d; --line: #262a31; --text: #f4f4f5; --muted: #a1a1aa; --amber: #fbbf24; --film: #1c1e24; }
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
-body { display: flex; align-items: center; gap: 64px; padding: 0 72px; background: var(--bg); color: var(--text); font-family: 'DM Sans', system-ui, -apple-system, sans-serif; line-height: 1.4; }
-.text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+body { position: relative; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--text); font-family: 'DM Sans', system-ui, -apple-system, sans-serif; line-height: 1.4; }
+.text { width: 720px; display: flex; flex-direction: column; align-items: center; gap: 24px; text-align: center; }
 .mark { width: 88px; height: 88px; display: flex; align-items: center; justify-content: center; border-radius: 22px; background: var(--amber); color: var(--bg); }
 .mark svg { width: 62px; height: 62px; }
 h1 { margin: 0; font-size: 84px; line-height: 1.02; font-weight: 700; letter-spacing: -0.03em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.tagline { margin: 0; font-size: 30px; line-height: 1.4; color: var(--muted); }
+.tagline { margin: 0; font-size: 30px; line-height: 1.4; color: var(--muted); text-wrap: pretty; }
 .summary { margin: 0; font-family: 'DM Mono', ui-monospace, monospace; font-size: 24px; color: var(--muted); }
-.covers { flex: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
-.cover { padding: 14px; border: 2px solid var(--line); border-radius: 22px; background: var(--surface); }
-.cover img { display: block; width: 214px; height: 214px; border-radius: 12px; object-fit: cover; }
+/* A reel of film down each side, with a cover in each frame. They run off the
+   bottom. */
+.film { position: absolute; top: 0; bottom: 0; width: 165px; display: flex; flex-direction: column; align-items: center; gap: 20px; padding-top: 10px; background-color: var(--film); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='20'%3E%3Crect x='0.7' y='4.6' width='11.6' height='10.8' rx='2.6' fill='%230c0d10'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='20'%3E%3Crect x='0.7' y='4.6' width='11.6' height='10.8' rx='2.6' fill='%230c0d10'/%3E%3C/svg%3E"); background-repeat: repeat-y; background-position: 4px 0, calc(100% - 4px) 0; }
+.film.left { left: 40px; }
+.film.right { right: 40px; }
+.frame { flex: none; width: 112px; height: 112px; border-radius: 2px; background: var(--bg); overflow: hidden; }
+.frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
 </style>
 </head>
 <body>
@@ -30,10 +34,10 @@ h1 { margin: 0; font-size: 84px; line-height: 1.02; font-weight: 700; letter-spa
 {{- end}}
 <p class="summary">{{.Summary}}</p>
 </div>
-{{- if .Covers}}
-<div class="covers">
-{{- range .Covers}}
-<div class="cover"><img src="{{.}}" alt=""></div>
+{{- range $side, $frames := .Reels}}
+<div class="film {{$side}}">
+{{- range $frames}}
+<div class="frame">{{with .}}<img src="{{.}}" alt="">{{end}}</div>
 {{- end}}
 </div>
 {{- end}}

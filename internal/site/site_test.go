@@ -317,9 +317,15 @@ func TestCoverOrder(t *testing.T) {
 		{Slug: "c", Latest: now.AddDate(-5, 0, 0)},
 		{Slug: "d", Latest: now.AddDate(0, -1, 0)},
 		{Slug: "e", Latest: now.AddDate(0, -11, 0)},
+		{Slug: "f", Latest: now.AddDate(-2, 0, 0)},
 	}
-	got := site.CoverOrder(site.Config{Favourites: []string{"c", "b"}}, shows, now)
-	if want := "c b d e a"; strings.Join(got, " ") != want {
+	reverse := func(n int, swap func(i, j int)) {
+		for i := 0; i < n/2; i++ {
+			swap(i, n-1-i)
+		}
+	}
+	got := site.CoverOrder(site.Config{Favourites: []string{"c", "b"}}, shows, now, reverse)
+	if want := "c b d e f a"; strings.Join(got, " ") != want {
 		t.Errorf("order is %v, want %s", got, want)
 	}
 }

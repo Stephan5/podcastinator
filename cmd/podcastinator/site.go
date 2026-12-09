@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -125,11 +126,11 @@ func buildSite(cfg site.Config, host *hosting.Config, feeds []feed) (*builtSite,
 	return built, nil
 }
 
-// previewCovers are up to four feeds' thumbnails for the link preview image,
+// previewCovers are up to twelve feeds' thumbnails for the link preview image,
 // in site.CoverOrder.
 func previewCovers(cfg site.Config, shows []site.Show, files map[string][]byte) [][]byte {
 	var covers [][]byte
-	for _, slug := range site.CoverOrder(cfg, shows, time.Now()) {
+	for _, slug := range site.CoverOrder(cfg, shows, time.Now(), rand.Shuffle) {
 		for _, name := range []string{site.ThumbFile, "image.jpg"} {
 			if data, ok := files[slug+"/"+name]; ok {
 				covers = append(covers, data)
