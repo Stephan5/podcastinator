@@ -56,7 +56,7 @@ func CoverOrder(cfg Config, shows []Show, now time.Time, shuffle func(n int, swa
 //go:embed card.html.tmpl
 var cardSource string
 
-var cardPage = template.Must(template.New("card").Funcs(template.FuncMap{"clauses": clauses, "curl": curl}).Parse(cardSource))
+var cardPage = template.Must(template.New("card").Funcs(template.FuncMap{"clauses": clauses}).Parse(cardSource))
 
 // clauses splits s after each comma, semicolon or colon followed by a space,
 // keeping the punctuation, so the card can break a line between clauses

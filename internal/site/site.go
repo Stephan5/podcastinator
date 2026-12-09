@@ -197,16 +197,11 @@ func sortKey(title string) string {
 var pageSource string
 
 var page = template.Must(template.New("index").Funcs(template.FuncMap{
-	"curl":    curl,
 	"plural":  plural,
 	"years":   years,
 	"day":     func(t time.Time) string { return t.UTC().Format("2 Jan 2006") },
 	"isoDate": func(t time.Time) string { return t.UTC().Format("2006-01-02") },
 }).Parse(pageSource))
-
-// curl swaps straight apostrophes for curly ones; the straight one looks like a
-// tick in a heading.
-func curl(s string) string { return strings.ReplaceAll(s, "'", "’") }
 
 // plural is "1 episode", "6,515 episodes".
 func plural(n int, noun string) string {
