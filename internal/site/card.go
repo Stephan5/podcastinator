@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -55,7 +56,22 @@ func CoverOrder(cfg Config, shows []Show, now time.Time, shuffle func(n int, swa
 //go:embed card.html.tmpl
 var cardSource string
 
-var cardPage = template.Must(template.New("card").Parse(cardSource))
+var cardPage = template.Must(template.New("card").Funcs(template.FuncMap{"clauses": clauses}).Parse(cardSource))
+
+// clauses splits s after each comma, semicolon or colon followed by a space,
+// keeping the punctuation, so the card can break a line between clauses
+// rather than in the middle of one.
+func clauses(s string) []string {
+	var out []string
+	start := 0
+	for i := 0; i+1 < len(s); i++ {
+		if strings.ContainsRune(",;:", rune(s[i])) && s[i+1] == ' ' {
+			out = append(out, s[start:i+1])
+			start = i + 2
+		}
+	}
+	return append(out, s[start:])
+}
 
 // cardHTML is the card as a 1200×630 page styled like the site: title,
 // description, summary and up to twelve of covers (JPEGs), which it embeds in
