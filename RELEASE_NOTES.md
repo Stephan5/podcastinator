@@ -2,6 +2,12 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Added
+
+* **The index page footer links to podcastinator on GitHub.** A small “Made with podcastinator” link, so people who land on your site can find the tool. Rebuild the site to get it.
+
 ## 0.18.0
 
 ### Added
