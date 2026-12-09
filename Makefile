@@ -83,6 +83,11 @@ cut:
 	git commit -q -m "cut v$(V)" cmd/podcastinator/version.go README.md RELEASE_NOTES.md
 	git show
 
+# make cut-major, cut-minor or cut-patch: make cut with the next version of that kind.
+.PHONY: cut-major cut-minor cut-patch
+cut-major cut-minor cut-patch: cut-%:
+	@$(MAKE) --no-print-directory cut V=$$(echo "$(VERSION)" | awk -F. -v k=$* '{ if (k == "major") print $$1 + 1 ".0.0"; else if (k == "minor") print $$1 "." $$2 + 1 ".0"; else print $$1 "." $$2 "." $$3 + 1 }')
+
 # Tags master with the version in version.go and pushes the tag, which runs the
 # release workflow. It first checks what the workflow would refuse, so a bad tag
 # never reaches GitHub.
@@ -122,6 +127,7 @@ help:
 	@echo ""
 	@echo "Release:"
 	@echo "  cut V=x.y.z        Set the version, README and release notes for V, commit and show it"
+	@echo "  cut-major|cut-minor|cut-patch  Same, with the next major, minor or patch version"
 	@echo "  release            Tag master with the version in version.go and push the tag"
 	@echo ""
 	@echo "Other:"
