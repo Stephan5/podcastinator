@@ -210,6 +210,9 @@ func TestRenderWithoutDescription(t *testing.T) {
 			t.Errorf("page has %s without a description", unwanted)
 		}
 	}
+	if !strings.Contains(string(out), "<h1>Karl’s Feeds</h1>") {
+		t.Error("heading should use a curly apostrophe")
+	}
 }
 
 func TestRenderFavourites(t *testing.T) {

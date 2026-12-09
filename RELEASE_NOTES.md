@@ -6,7 +6,7 @@ Newest first. A release's description on GitHub is its section here.
 
 ### Changed
 
-* **The link preview card's cassette is a plain outline.** It no longer sits on a filled amber tile, and it's the same amber as the page's cassette, so the title and the film reels carry the card. The footer cassette on the index page uses the same line weight. Publish again to get it; the card is re-uploaded once, since its drawing changed.
+* **The index page and link preview card are tidied.** The cassette on the card is a plain amber outline, the same amber as the page's, instead of a filled tile. Headings are semibold, not bold, and the section labels ("Favourites", "Archive", "Feed URL") are sentence case, not tracked capitals. The selected show gets a lighter surface behind its amber outline, the feed URL box has a solid border, and "Website" has a line arrow in place of the text one. The "Made with podcastinator" credit moved from the end of the footer text to a small line under the page title, lined up with it. The card's title wraps in balanced lines, so a title like "Stephan’s Podcast Cache" breaks as "Stephan’s / Podcast Cache" instead of leaving one word on the second line. Apostrophes in the title are drawn curly in headings, since the straight one looks like a tick in this font. Buttons and links now fade colour on hover and show a visible focus ring for keyboard users. Publish again to get it; the card is re-uploaded once, since its drawing changed.
 
 ## 0.20.3
 
