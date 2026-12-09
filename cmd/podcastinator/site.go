@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"hash/fnv"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -73,6 +74,9 @@ type builtSite struct {
 	// "<feed>/thumb.jpg", or "<feed>/image.jpg" where a thumbnail couldn't be
 	// made.
 	files map[string][]byte
+	// cardInputs is what the card was made from, to tell whether the one in
+	// the bucket is out of date.
+	cardInputs string
 	// thumbs are the feeds with a thumbnail.
 	thumbs []string
 }
@@ -110,7 +114,10 @@ func buildSite(cfg site.Config, host *hosting.Config, feeds []feed) (*builtSite,
 	pageURL := ""
 	if host != nil {
 		pageURL = strings.TrimSuffix(host.URL(site.IndexFile), site.IndexFile)
-		card, err := site.Card(cfg.Title, cfg.Description, site.Summary(shows), previewCovers(cfg, shows, built.files))
+		covers := previewCovers(cfg, shows, built.files)
+		summary := site.Summary(shows)
+		built.cardInputs = site.CardInputs(cfg.Title, cfg.Description, summary, covers)
+		card, err := site.Card(cfg.Title, cfg.Description, summary, covers)
 		if err != nil {
 			fmt.Printf("Warning: no link preview image (%v).\n", err)
 		} else {
@@ -130,7 +137,7 @@ func buildSite(cfg site.Config, host *hosting.Config, feeds []feed) (*builtSite,
 // in site.CoverOrder.
 func previewCovers(cfg site.Config, shows []site.Show, files map[string][]byte) [][]byte {
 	var covers [][]byte
-	for _, slug := range site.CoverOrder(cfg, shows, time.Now(), rand.Shuffle) {
+	for _, slug := range site.CoverOrder(cfg, shows, time.Now(), shuffler(shows).Shuffle) {
 		for _, name := range []string{site.ThumbFile, "image.jpg"} {
 			if data, ok := files[slug+"/"+name]; ok {
 				covers = append(covers, data)
@@ -139,6 +146,16 @@ func previewCovers(cfg site.Config, shows []site.Show, files map[string][]byte) 
 		}
 	}
 	return covers
+}
+
+// shuffler is a random order that stays the same until the shows change, so
+// the card, and the preview people have cached, only changes with them.
+func shuffler(shows []site.Show) *rand.Rand {
+	h := fnv.New64a()
+	for _, s := range shows {
+		h.Write([]byte(s.Slug + "\x00"))
+	}
+	return rand.New(rand.NewPCG(h.Sum64(), 0))
 }
 
 // siteShow describes f for the page, from its feed.json and the episodes in

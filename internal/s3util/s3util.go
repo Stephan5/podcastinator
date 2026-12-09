@@ -93,14 +93,15 @@ func (c *Client) downloadAndUpload(ctx context.Context, srcURL, bucket, key, con
 }
 
 // PutBytes uploads a small object in a single PutObject, so its ETag is the
-// MD5 of body (with SSE-S3 or no encryption).
-func (c *Client) PutBytes(ctx context.Context, bucket, key string, body []byte, contentType, cacheControl string) error {
+// MD5 of body (with SSE-S3 or no encryption). metadata, if any, is stored with it.
+func (c *Client) PutBytes(ctx context.Context, bucket, key string, body []byte, contentType, cacheControl string, metadata map[string]string) error {
 	_, err := c.svc.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:       aws.String(bucket),
 		Key:          aws.String(key),
 		Body:         bytes.NewReader(body),
 		ContentType:  optional(contentType),
 		CacheControl: optional(cacheControl),
+		Metadata:     metadata,
 	})
 	if err != nil {
 		return fmt.Errorf("put s3://%s/%s: %w", bucket, key, err)
@@ -117,6 +118,16 @@ func (c *Client) ETag(ctx context.Context, bucket, key string) (string, error) {
 		return "", err
 	}
 	return strings.Trim(aws.ToString(out.ETag), `"`), nil
+}
+
+// Metadata returns the object's user metadata, or nil if it does not exist,
+// treating 403 as missing as ETag does.
+func (c *Client) Metadata(ctx context.Context, bucket, key string) (map[string]string, error) {
+	out, err := c.head(ctx, bucket, key)
+	if out == nil {
+		return nil, err
+	}
+	return out.Metadata, nil
 }
 
 // Size returns the object's size in bytes, or -1 if it does not exist,

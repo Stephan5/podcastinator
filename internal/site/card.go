@@ -2,8 +2,10 @@ package site
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -78,6 +80,23 @@ func cardHTML(title, description, summary string, covers [][]byte) ([]byte, erro
 		Reels                       map[string][]template.URL
 	}{title, description, summary, reels})
 	return buf.Bytes(), err
+}
+
+// CardInputs identifies what Card draws from these arguments, and the page it
+// draws them on, so a caller can tell whether a card it made earlier is still
+// current without comparing screenshots, which aren't reproducible byte for
+// byte.
+func CardInputs(title, description, summary string, covers [][]byte) string {
+	h := sha256.New()
+	for _, part := range [][]byte{[]byte(cardSource), []byte(title), []byte(description), []byte(summary)} {
+		fmt.Fprintf(h, "%d:", len(part))
+		h.Write(part)
+	}
+	for _, c := range covers[:min(len(covers), 12)] {
+		fmt.Fprintf(h, "%d:", len(c))
+		h.Write(c)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Card screenshots the card page in headless Chrome, which is what keeps it

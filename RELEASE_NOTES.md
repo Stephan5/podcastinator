@@ -2,6 +2,12 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Fixed
+
+* **`publish` re-uploaded the link preview card every time.** The card is a screenshot, which isn't the same bytes twice, and its random covers changed on every run, so publishing with nothing new still uploaded it. The random covers are now the same until your feeds change, and the card is uploaded only when what it's drawn from has changed, tracked in a bit of metadata on the object in the bucket. The first publish after upgrading uploads it once more to add that. If you've given a restricted role `s3:GetObject`/`s3:PutObject` on `og-image.png`, nothing more is needed.
+
 ## 0.20.1
 
 ### Changed

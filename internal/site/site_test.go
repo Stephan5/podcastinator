@@ -329,3 +329,23 @@ func TestCoverOrder(t *testing.T) {
 		t.Errorf("order is %v, want %s", got, want)
 	}
 }
+
+func TestCardInputs(t *testing.T) {
+	a, b := testJPEG(t, 400, 400), testJPEG(t, 300, 300)
+	base := site.CardInputs("Feeds", "About", "1 show", [][]byte{a})
+	if base != site.CardInputs("Feeds", "About", "1 show", [][]byte{a}) {
+		t.Error("the same inputs gave different results")
+	}
+	for name, got := range map[string]string{
+		"title":       site.CardInputs("Other", "About", "1 show", [][]byte{a}),
+		"description": site.CardInputs("Feeds", "Other", "1 show", [][]byte{a}),
+		"summary":     site.CardInputs("Feeds", "About", "2 shows", [][]byte{a}),
+		"cover":       site.CardInputs("Feeds", "About", "1 show", [][]byte{b}),
+		"more covers": site.CardInputs("Feeds", "About", "1 show", [][]byte{a, a}),
+		"boundaries":  site.CardInputs("FeedsAbout", "", "1 show", [][]byte{a}),
+	} {
+		if got == base {
+			t.Errorf("changing the %s didn't change the inputs", name)
+		}
+	}
+}

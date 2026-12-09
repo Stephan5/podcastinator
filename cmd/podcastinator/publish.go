@@ -191,7 +191,7 @@ func publishSite(ctx context.Context, pub publisher, host *hosting.Config, built
 		}
 	}
 	if card, ok := built.files[site.CardFile]; ok {
-		if err := pub.put(ctx, site.CardFile, host.Key(site.CardFile), card, cardContentType, feedCacheControl); err != nil {
+		if err := pub.putFor(ctx, site.CardFile, host.Key(site.CardFile), card, cardContentType, feedCacheControl, built.cardInputs); err != nil {
 			return err
 		}
 	}
@@ -253,22 +253,38 @@ type publisher struct {
 
 // put uploads body to key unless the bucket already holds identical content.
 func (p publisher) put(ctx context.Context, name, key string, body []byte, contentType, cacheControl string) error {
-	localETag := etag(body)
-
 	remoteETag, err := p.client.ETag(ctx, p.bucket, key)
 	if err != nil {
 		return err
 	}
+	return p.upload(ctx, name, key, body, contentType, cacheControl, nil, remoteETag == etag(body))
+}
+
+// putFor is put for a file that isn't reproducible byte for byte, like the
+// link preview image, a screenshot: it uploads body unless the object was
+// made from the same inputs, which it keeps as metadata.
+func (p publisher) putFor(ctx context.Context, name, key string, body []byte, contentType, cacheControl, inputs string) error {
+	remote, err := p.client.Metadata(ctx, p.bucket, key)
+	if err != nil {
+		return err
+	}
+	return p.upload(ctx, name, key, body, contentType, cacheControl, map[string]string{inputsMetadata: inputs}, remote[inputsMetadata] == inputs)
+}
+
+// inputsMetadata is the S3 metadata key putFor keeps its inputs under.
+const inputsMetadata = "inputs"
+
+func (p publisher) upload(ctx context.Context, name, key string, body []byte, contentType, cacheControl string, metadata map[string]string, unchanged bool) error {
 	dst := fmt.Sprintf("s3://%s/%s", p.bucket, key)
 	switch {
-	case remoteETag == localETag:
+	case unchanged:
 		fmt.Printf("  %-14s unchanged\n", name)
 		return nil
 	case p.dryRun:
 		fmt.Printf("  %-14s would upload → %s\n", name, dst)
 		return nil
 	}
-	if err := p.client.PutBytes(ctx, p.bucket, key, body, contentType, cacheControl); err != nil {
+	if err := p.client.PutBytes(ctx, p.bucket, key, body, contentType, cacheControl, metadata); err != nil {
 		return err
 	}
 	fmt.Printf("  %-14s uploaded → %s\n", name, dst)
