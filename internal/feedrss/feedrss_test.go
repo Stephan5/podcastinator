@@ -976,7 +976,7 @@ func TestStampedInputs(t *testing.T) {
 // bumped and feeds built by an older version count as stale. If the change is
 // deliberate, bump FormatVersion and set both constants here to the new values.
 func TestFormatVersion(t *testing.T) {
-	const wantVersion = 6
+	const wantVersion = 7
 	const wantHash = "d0b3d818994d22cc1354dd285c8c59cd57f6978505df050803e49b2f1b39971a"
 
 	episodic, _ := buildTestFeed(t)
@@ -1026,6 +1026,9 @@ func TestBuildGUIDs(t *testing.T) {
 	assertContains(t, src, `<guid isPermaLink="false">6f1c1e0a-3b5d-4c2e-9f7a-2d8b4e6a1c3f</guid>`)
 	// No GUID means the URL, as 0.3.0 wrote it.
 	assertContains(t, src, `<guid>https://example.com/3.mp3?a=1&amp;amp;b=2</guid>`)
+	// The enclosure is the link apps download, so it's escaped once.
+	assertContains(t, src, `<enclosure url="https://example.com/3.mp3?a=1&amp;b=2"`)
+	assertContains(t, src, `<link>https://example.com/3.mp3?a=1&amp;b=2</link>`)
 
 	parsed, err := feedrss.Parse(bytes.NewReader(xmlBytes))
 	if err != nil {
