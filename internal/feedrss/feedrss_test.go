@@ -976,8 +976,8 @@ func TestStampedInputs(t *testing.T) {
 // bumped and feeds built by an older version count as stale. If the change is
 // deliberate, bump FormatVersion and set both constants here to the new values.
 func TestFormatVersion(t *testing.T) {
-	const wantVersion = 5
-	const wantHash = "407b7dfed84e942120ab72e084cf77b600d030c52e3f27fd335314483806e884"
+	const wantVersion = 6
+	const wantHash = "d0b3d818994d22cc1354dd285c8c59cd57f6978505df050803e49b2f1b39971a"
 
 	episodic, _ := buildTestFeed(t)
 	serial, err := feedrss.Build(feedrss.FeedOptions{

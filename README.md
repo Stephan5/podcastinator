@@ -120,6 +120,15 @@ To serve everything from your own domain, map it straight onto the bucket root s
    - Viewer protocol policy: redirect HTTP to HTTPS.
    - Cache policy `CachingOptimized`. It honours each object's `Cache-Control`, which `publish` sets to 5 minutes for feeds and a day for cover art, so they need no invalidations. Episode audio has no `Cache-Control`, so CloudFront keeps it for its default of a day; if you replace an episode's file or change its metadata, invalidate its path.
    - Default root object `index.html`, whether or not you publish the [index page](#index-page). Without one, a request for `/` goes to the bucket itself, and because the policy below lets CloudFront list the bucket, S3 answers with a list of every object in it. With no page, `/` is just a 404.
+   - Response headers policy: a new one adding the custom header `X-Robots-Tag` with the value `noindex, nofollow, noarchive, noimageindex`, so search engines that fetch a feed, cover or episode are asked not to index it. S3 can't send this header itself. On a flat-rate Free or Pro plan, which don't allow your own response headers policies, use a CloudFront Function on **viewer response** instead:
+
+     ```js
+     function handler(event) {
+       var response = event.response;
+       response.headers['x-robots-tag'] = { value: 'noindex, nofollow, noarchive, noimageindex' };
+       return response;
+     }
+     ```
    - No custom error responses, so a missing feed is a 404 rather than an HTML page podcast apps choke on.
 3. Give the bucket a policy that only lets the distribution read it:
 
@@ -163,7 +172,7 @@ The page also has link-preview tags, so sharing its URL in a messaging app shows
 
 `description` is optional; it goes under the title and in the page's meta description. `favourites` is optional too: feeds by their directory name, shown first in that order. A name that isn't a feed stops `publish`.
 
-The page is rebuilt from every feed's `feed.json` and `feed.xml` on each `publish`, so it's never out of date with the feeds, and nothing extra goes in the repo. Each feed also gets a `thumb.jpg`, its cover art cut to 400px square for the page. The page carries `noindex`, so search engines leave it out, but anyone with the address can see it. It's always at `https://<domain>/index.html`, which `publish` checks and prints; to serve it at `https://<domain>/` as well, set the CloudFront default root object to `index.html`. `podcastinator site <dir>` writes the page and thumbnails to a directory to look at first.
+The page is rebuilt from every feed's `feed.json` and `feed.xml` on each `publish`, so it's never out of date with the feeds, and nothing extra goes in the repo. Each feed also gets a `thumb.jpg`, its cover art cut to 400px square for the page. The page carries `noindex`, so search engines leave it out, and sends no referrer to the sites it loads from or links to, but anyone with the address can see it. It's always at `https://<domain>/index.html`, which `publish` checks and prints; to serve it at `https://<domain>/` as well, set the CloudFront default root object to `index.html`. `podcastinator site <dir>` writes the page and thumbnails to a directory to look at first.
 
 ### Moving a feed
 
@@ -302,7 +311,7 @@ podcastinator build example-show another-show     # just these
 podcastinator build --exclude some-feed,another   # all but these
 ```
 
-Writes `feed/<slug>/feed.xml` from its `feed.csv` and `feed.json`. The feed and image URLs come from `feed` and `image` in `feed.json`, then their location in the bucket from `hosting.json`, and it fails if neither supplies them. Gives any episode without a GUID one, writing it to the CSV. Numbers each episode with `itunes:episode`, in CSV order; titles are left as they are in the CSV. Sends a `HEAD` request for each episode to fill in its length, 8 at a time by default; `--concurrency` changes that. One that gets a 5xx or loses its connection is tried twice more, 12 and then 24 seconds later, to outlast CloudFront caching the error. Skips writing if the feed hasn't changed. Each `feed.xml` ends with a comment holding a hash of its inputs and of the version of build's output format, which `publish` and `status` check; a release that changes what `build` writes bumps that format version, so feeds need rebuilding after upgrading to it.
+Writes `feed/<slug>/feed.xml` from its `feed.csv` and `feed.json`. Every feed carries `itunes:block` and `podcast:block`, asking podcast directories not to list it; subscribing by its URL still works. The feed and image URLs come from `feed` and `image` in `feed.json`, then their location in the bucket from `hosting.json`, and it fails if neither supplies them. Gives any episode without a GUID one, writing it to the CSV. Numbers each episode with `itunes:episode`, in CSV order; titles are left as they are in the CSV. Sends a `HEAD` request for each episode to fill in its length, 8 at a time by default; `--concurrency` changes that. One that gets a 5xx or loses its connection is tried twice more, 12 and then 24 seconds later, to outlast CloudFront caching the error. Skips writing if the feed hasn't changed. Each `feed.xml` ends with a comment holding a hash of its inputs and of the version of build's output format, which `publish` and `status` check; a release that changes what `build` writes bumps that format version, so feeds need rebuilding after upgrading to it.
 
 ### `dates`
 

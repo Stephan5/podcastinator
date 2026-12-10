@@ -1622,7 +1622,7 @@ func TestSiteWritesPreview(t *testing.T) {
 	for _, want := range []string{
 		"<title>Karl&#39;s Feeds</title>",
 		`<p class="tagline">Shows worth keeping.</p>`,
-		`content="noindex, nofollow"`,
+		`content="noindex, nofollow, noarchive, noimageindex"`,
 		"2 shows · 3 episodes",
 		"<span>2 episodes · 2002–2009</span><span>latest 6 Jul 2009</span>",
 		`src="good-show/thumb.jpg"`,

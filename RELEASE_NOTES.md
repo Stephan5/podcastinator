@@ -2,6 +2,12 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Changed
+
+* **Feeds and the index page ask harder not to be found.** Every feed now carries `itunes:block` and `podcast:block`, so podcast directories that honour them don't list it; subscribing by URL works as before. The index page also asks search engines not to cache it or index its images, and no longer sends its address as a referrer. Rebuild your feeds and publish again. To cover audio and images too, add an `X-Robots-Tag` header in CloudFront, as the README now describes.
+
 ## 0.22.1
 
 ### Changed

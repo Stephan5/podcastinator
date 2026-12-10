@@ -31,7 +31,7 @@ const githubRepo = "Stephan5/podcastinator"
 // Build's output: feeds built before the change then count as out of date,
 // and publish refuses them until they're rebuilt. TestFormatVersion fails
 // until it's bumped.
-const FormatVersion = 5
+const FormatVersion = 6
 
 // DefaultConcurrency is how many Content-Length lookups Build makes at once
 // when FeedOptions.Concurrency isn't set.
@@ -120,6 +120,8 @@ var rssTemplate = template.Must(template.New("rss").Funcs(template.FuncMap{
     {{- if .Type}}
     <itunes:type>{{.Type}}</itunes:type>
     {{- end}}
+    <itunes:block>Yes</itunes:block>
+    <podcast:block>yes</podcast:block>
     <language>en-gb</language>
     <link>{{xmlEscape .WebsiteURL}}</link>
     <itunes:image href="{{xmlEscapeAttr .ImageURL}}"/>

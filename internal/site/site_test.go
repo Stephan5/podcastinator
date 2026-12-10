@@ -82,7 +82,8 @@ func TestRenderPage(t *testing.T) {
 	)
 
 	for _, want := range []string{
-		`<meta name="robots" content="noindex, nofollow">`,
+		`<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">`,
+		`<meta name="referrer" content="no-referrer">`,
 		`<title>Karl&#39;s &lt;Feeds&gt;</title>`,
 		`<meta name="description" content="Shows I&#39;ve &lt;kept&gt; &amp; more">`,
 		`<p class="tagline">Shows I&#39;ve &lt;kept&gt; &amp; more</p>`,
