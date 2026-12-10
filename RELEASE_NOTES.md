@@ -2,6 +2,12 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Changed
+
+* **The subscribe sheet slides open and closed on phones.** Picking a show slides the sheet up from the bottom as the page behind fades, instead of it popping into place. The X, a tap outside it and Escape slide it back down the way a swipe does. Anyone who asks their phone to reduce motion still gets it straight away. Publish again to get it.
+
 ## 0.24.0
 
 ### Added
