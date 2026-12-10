@@ -10,6 +10,8 @@ Newest first. A release's description on GitHub is its section here.
 
 * **`audio prune --delete` won't delete more episodes than it keeps without `--force`.** A `feed.csv` that was emptied or cut short made every episode look orphaned, and `--delete` removed them from the bucket. It now stops before deleting anything and says how many it would delete and keep, as `audio download --sync --delete` already did. If you prune in a script after removing most of a feed's episodes on purpose, add `--force`.
 
+* **Episode file names are numbered to at least three digits, as in `008-episode-title.mp3`.** They were padded to the number of digits in the episode count, so a feed renamed every episode in the bucket when it reached 10 or 100 episodes. Now that only happens past 999. The next `audio upload` of a self-hosted feed with fewer than 100 episodes moves each episode to its new name, keeping its GUID. Then rebuild and publish straight away: until podcast apps fetch the new feed, any episode a subscriber hasn't downloaded yet points at the old name and won't play. `audio download --sync` renames an earlier download to match without downloading it again.
+
 ### Fixed
 
 * **Episode links with more than one query parameter work in podcast apps.** `build` escaped the `&` in an episode's audio URL twice, so `?a=1&b=2` reached apps as `?a=1&amp;b=2` and everything after the first parameter was lost. Episodes keep their GUIDs, so subscribers won't see them again. Rebuild your feeds and publish again.
