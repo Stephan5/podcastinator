@@ -202,6 +202,11 @@ func Build(opts FeedOptions, records []feedcsv.Record, logger io.Writer) ([]byte
 		if err := dateutil.ValidateRFC2822(rec.Date); err != nil {
 			return nil, fmt.Errorf("item %d (%q): %w", num, rec.Title, err)
 		}
+		// Descriptions go into the feed verbatim, so one that isn't valid XML,
+		// like a bare &, would stop apps reading the whole feed.
+		if err := xml.Unmarshal([]byte("<d>"+rec.Description+"</d>"), new(struct{})); err != nil {
+			return nil, fmt.Errorf("item %d (%q): description isn't valid in a feed (%v); escape it as import does, & as &amp; and < as &lt;", num, rec.Title, err)
+		}
 		encodedURL, err := urlutil.Encode(rec.URL)
 		if err != nil {
 			return nil, fmt.Errorf("item %d: encode URL: %w", num, err)

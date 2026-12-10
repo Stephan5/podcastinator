@@ -18,6 +18,8 @@ Newest first. A release's description on GitHub is its section here.
 
 * **`status` and `update` work with a feed that has no `feed.csv` yet.** A feed directory with only a `feed.json` made `status` stop with "no such file" and print nothing, and `update` refuse to fetch its episodes. `status` now lists it with no episodes, and `update` fetches every episode from its source.
 
+* **`build` refuses a description that would break the feed.** Descriptions go into `feed.xml` as they are in `feed.csv`, so a hand-written one with a bare `&`, like `Q&A`, made the whole feed invalid and podcast apps stopped reading it. `build` now stops before writing anything, naming the episode, so you can escape it (`&amp;` for `&`, `&lt;` for `<`) as `import` does.
+
 ## 0.24.0
 
 ### Added
