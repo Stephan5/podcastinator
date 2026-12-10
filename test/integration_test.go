@@ -1208,6 +1208,32 @@ func TestStatusCountsHostedAudioByEitherURL(t *testing.T) {
 	}
 }
 
+// TestFeedWithoutCSV checks status and update handle a feed with a feed.json
+// but no feed.csv yet: status lists it with no episodes, and update fetches
+// every episode from its source.
+func TestFeedWithoutCSV(t *testing.T) {
+	var items []string
+	srv := sourceServer(t, &items)
+	items = []string{sourceItem(srv.URL, "Episode One", "Mon, 01 Jan 2024 09:00:00 GMT", "")}
+
+	feedRoot := t.TempDir()
+	dir := filepath.Join(feedRoot, "new-show")
+	os.MkdirAll(dir, 0755)
+	os.WriteFile(filepath.Join(dir, "feed.json"), []byte(fmt.Sprintf(`{"title":"New Show","source":%q}`, srv.URL+"/feed.rss")), 0644)
+
+	out, code := run("status", "--feed-dir", feedRoot)
+	if code != 0 || !regexp.MustCompile(`new-show\s+0\s+-\s+missing`).MatchString(out) {
+		t.Errorf("expected status to list the feed with no episodes, exit %d:\n%s", code, out)
+	}
+	out, code = run("update", "new-show", "--feed-dir", feedRoot)
+	if code != 0 || !strings.Contains(out, "1 new episode(s)") {
+		t.Errorf("expected update to add the source's episode, exit %d:\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "feed.csv")); err != nil {
+		t.Errorf("update didn't write feed.csv: %v", err)
+	}
+}
+
 func TestAudioUploadWithoutHostingFails(t *testing.T) {
 	feedRoot := t.TempDir()
 	writeFeed(t, feedRoot, "my-show", `{"title":"My Show"}`)

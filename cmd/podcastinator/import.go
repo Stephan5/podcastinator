@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image/jpeg"
 	"image/png"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -247,7 +249,7 @@ func uploadAndBuild(ctx context.Context, feedDirAbs string, f feed, arch *archiv
 
 func updateFeed(f feed) error {
 	existing, err := f.records()
-	if err != nil && !os.IsNotExist(err) {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	parsed, err := fetchFeed(f.cfg.Source)

@@ -16,6 +16,8 @@ Newest first. A release's description on GitHub is its section here.
 
 * **`audio download` names files the way `audio upload` does, so it keeps every episode.** Files were named after the end of their URL, so on hosts that call every episode `media.mp3`, each download overwrote the last, `--sync` only fetched the first, and `local.csv` pointed every episode at that one file. Each file is now named from the episode's number and title (`001-episode-title.mp3`), as it is in the bucket. Nothing changes for self-hosted feeds. For a download of a feed that isn't self-hosted, run `audio download <feed> <dir> --sync`: it renames the files it can match by size and downloads the rest.
 
+* **`status` and `update` work with a feed that has no `feed.csv` yet.** A feed directory with only a `feed.json` made `status` stop with "no such file" and print nothing, and `update` refuse to fetch its episodes. `status` now lists it with no episodes, and `update` fetches every episode from its source.
+
 ## 0.24.0
 
 ### Added
