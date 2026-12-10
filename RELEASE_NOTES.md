@@ -11,6 +11,7 @@ Newest first. A release's description on GitHub is its section here.
 * The index page's footer text wraps in balanced lines.
 * “Made with podcastinator” and each show's “Website” link open in a new tab.
 * Apostrophes in titles are no longer swapped for curly ones.
+* The favicon is an amber cassette on near-black, matching the page, instead of the reverse.
 
 ## 0.21.0
 
