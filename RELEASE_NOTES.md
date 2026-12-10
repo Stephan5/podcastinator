@@ -12,6 +12,10 @@ Newest first. A release's description on GitHub is its section here.
 
 * **Titles on the index page wrap in balanced lines.** The page heading, show titles on cards, tiles and the subscribe panel, and author names now split into lines of even length instead of leaving one word on its own. The tagline under the heading wraps to fill the width without a lone last word. Publish again to get it.
 
+### Fixed
+
+* **The close button no longer opens with a ring round it on phones.** Opening the subscribe sheet used to put focus on the X, and Safari drew a focus ring as if it had been selected. The sheet itself now takes focus; Tab still goes to the X first. Publish again to get it.
+
 ## 0.23.0
 
 ### Changed
