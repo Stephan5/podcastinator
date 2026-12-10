@@ -4,6 +4,10 @@ Newest first. A release's description on GitHub is its section here.
 
 ## Unreleased
 
+### Added
+
+* **Swipe the subscribe sheet down to close it on phones.** Once it's scrolled to the top, drag it down past a quarter of its height or flick it, and it slides away. A shorter drag springs back. Publish again to get it.
+
 ### Changed
 
 * **Titles on the index page wrap in balanced lines.** The page heading, show titles on cards, tiles and the subscribe panel, and author names now split into lines of even length instead of leaving one word on its own. The tagline under the heading wraps to fill the width without a lone last word. Publish again to get it.
