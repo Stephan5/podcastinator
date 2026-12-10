@@ -20,7 +20,7 @@ Newest first. A release's description on GitHub is its section here.
 
 * **`build` refuses a description that would break the feed.** Descriptions go into `feed.xml` as they are in `feed.csv`, so a hand-written one with a bare `&`, like `Q&A`, made the whole feed invalid and podcast apps stopped reading it. `build` now stops before writing anything, naming the episode, so you can escape it (`&amp;` for `&`, `&lt;` for `<`) as `import` does.
 
-* **`audio upload` and `audio download` no longer hang on a host that stops answering.** The requests that ask for an episode's size now give up after 10 seconds, and a download gives up if the host hasn't started sending within 10 seconds. Both used to wait forever, which could leave a CI run stuck until it was killed. A slow download that is still sending isn't cut off.
+* **`audio upload` and `audio download` no longer hang on a host that stops answering.** The requests that ask for an episode's size now give up after 10 seconds, and a download gives up if the host hasn't started sending within 10 seconds. Both used to wait forever, which could leave a CI run stuck until it was killed. A slow download that is still sending isn't cut off. `build`'s episode-length lookups now give up after 10 seconds too, down from 30.
 
 ## 0.24.0
 

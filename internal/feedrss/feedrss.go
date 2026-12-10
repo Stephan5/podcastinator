@@ -39,7 +39,7 @@ const DefaultConcurrency = 8
 
 // httpClient makes the HEAD requests. The timeout stops one unresponsive host
 // from hanging a build.
-var httpClient = &http.Client{Timeout: 30 * time.Second}
+var httpClient = &http.Client{Timeout: 10 * time.Second}
 
 // FeedOptions is everything about a feed but its episodes.
 type FeedOptions struct {
