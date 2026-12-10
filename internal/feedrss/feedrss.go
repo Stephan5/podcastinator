@@ -251,7 +251,7 @@ func Build(opts FeedOptions, records []feedcsv.Record, logger io.Writer) ([]byte
 		// URLs, so they stay permalinks; anything else (a UUID) isn't one.
 		guid := rec.GUID
 		if guid == "" {
-			guid = urlutil.HTMLEscape(encodedURL)
+			guid = html.EscapeString(encodedURL)
 		}
 		permaLink := strings.HasPrefix(guid, "http://") || strings.HasPrefix(guid, "https://")
 
@@ -508,7 +508,7 @@ func Parse(r io.Reader) (*ParsedFeed, error) {
 		// Only the enclosure is audio. An item's <link> is usually the
 		// episode's web page, so an item without an enclosure gets no URL,
 		// and import skips it.
-		decodedURL := urlutil.HTMLUnescape(item.Enclosure.URL)
+		decodedURL := html.UnescapeString(item.Enclosure.URL)
 
 		items = append(items, itemWithTime{
 			rec: feedcsv.Record{

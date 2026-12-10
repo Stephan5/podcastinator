@@ -54,26 +54,6 @@ func TestEncode(t *testing.T) {
 	}
 }
 
-func TestHTMLEscapeUnescape(t *testing.T) {
-	cases := []struct {
-		raw     string
-		escaped string
-	}{
-		{"Bill & Ben", "Bill &amp; Ben"},
-		{"<title>", "&lt;title&gt;"},
-		{`"quoted"`, "&#34;quoted&#34;"},
-		{"plain text", "plain text"},
-	}
-	for _, tc := range cases {
-		if got := urlutil.HTMLEscape(tc.raw); got != tc.escaped {
-			t.Errorf("HTMLEscape(%q) = %q; want %q", tc.raw, got, tc.escaped)
-		}
-		if got := urlutil.HTMLUnescape(tc.escaped); got != tc.raw {
-			t.Errorf("HTMLUnescape(%q) = %q; want %q", tc.escaped, got, tc.raw)
-		}
-	}
-}
-
 func TestStripQuery(t *testing.T) {
 	cases := []struct {
 		in, want string

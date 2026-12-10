@@ -1,8 +1,7 @@
-// Package urlutil encodes, escapes and slugifies URLs.
+// Package urlutil encodes and slugifies URLs.
 package urlutil
 
 import (
-	"html"
 	"net/url"
 	"regexp"
 	"strings"
@@ -30,16 +29,6 @@ func Encode(rawURL string) (string, error) {
 		return rawURL, err
 	}
 	return u.String(), nil
-}
-
-// HTMLEscape escapes special HTML characters in s.
-func HTMLEscape(s string) string {
-	return html.EscapeString(s)
-}
-
-// HTMLUnescape unescapes HTML entities in s.
-func HTMLUnescape(s string) string {
-	return html.UnescapeString(s)
 }
 
 // StripQuery removes the query string from a URL.
