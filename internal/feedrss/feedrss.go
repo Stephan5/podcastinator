@@ -31,7 +31,7 @@ const githubRepo = "Stephan5/podcastinator"
 // Build's output: feeds built before the change then count as out of date,
 // and publish refuses them until they're rebuilt. TestFormatVersion fails
 // until it's bumped.
-const FormatVersion = 6
+const FormatVersion = 7
 
 // DefaultConcurrency is how many Content-Length lookups Build makes at once
 // when FeedOptions.Concurrency isn't set.
@@ -233,9 +233,6 @@ func Build(opts FeedOptions, records []feedcsv.Record, logger io.Writer) ([]byte
 		}
 		fmt.Fprintf(logger, "Length: %q\n", length)
 
-		htmlURL := urlutil.HTMLEscape(encodedURL)
-		fmt.Fprintf(logger, "Escaped URL: %s\n", htmlURL)
-
 		cleanURL := urlutil.StripQuery(encodedURL)
 		ext := ""
 		if dotIdx := strings.LastIndex(cleanURL, "."); dotIdx != -1 {
@@ -244,11 +241,11 @@ func Build(opts FeedOptions, records []feedcsv.Record, logger io.Writer) ([]byte
 		mimeType := urlutil.MimeTypeForExtension(ext)
 
 		// Episodes published before GUIDs were stored used their URL, and
-		// keep it, written exactly as it was. Those are still URLs, so they
-		// stay permalinks; anything else (a UUID) isn't one.
+		// keep it, written exactly as it was, & escaped twice. Those are still
+		// URLs, so they stay permalinks; anything else (a UUID) isn't one.
 		guid := rec.GUID
 		if guid == "" {
-			guid = htmlURL
+			guid = urlutil.HTMLEscape(encodedURL)
 		}
 		permaLink := strings.HasPrefix(guid, "http://") || strings.HasPrefix(guid, "https://")
 
@@ -257,7 +254,7 @@ func Build(opts FeedOptions, records []feedcsv.Record, logger io.Writer) ([]byte
 			Title:       rec.Title,
 			Description: rec.Description,
 			PubDate:     rec.Date,
-			Link:        htmlURL,
+			Link:        encodedURL,
 			GUID:        guid,
 			PermaLink:   permaLink,
 			Length:      length,
