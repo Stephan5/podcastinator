@@ -920,6 +920,39 @@ func TestAudioDownload(t *testing.T) {
 	}
 }
 
+// TestAudioDownloadSameFilename checks episodes whose URLs all end in the same
+// name, as some hosts' do, each get a file of their own.
+func TestAudioDownloadSameFilename(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(r.URL.Path)) // each episode's audio differs
+	}))
+	defer srv.Close()
+
+	feedRoot := t.TempDir()
+	outputDir := t.TempDir()
+	writeFeed(t, feedRoot, "show", `{"title":"Show"}`,
+		episode("One", "Sat, 29 Jun 2002 03:00:00 GMT", srv.URL+"/e/1/media.mp3"),
+		episode("Two", "Sat, 06 Jul 2002 03:00:00 GMT", srv.URL+"/e/2/media.mp3"))
+
+	for _, args := range [][]string{nil, {"--sync"}} {
+		os.RemoveAll(filepath.Join(outputDir, "show"))
+		out, code := run(append([]string{"audio", "download", "show", outputDir, "--feed-dir", feedRoot}, args...)...)
+		if code != 0 {
+			t.Fatalf("audio download %v exited %d:\n%s", args, code, out)
+		}
+		items := filepath.Join(outputDir, "show", "items")
+		for name, want := range map[string]string{"media.mp3": "/e/1/media.mp3", "2-media.mp3": "/e/2/media.mp3"} {
+			if data, _ := os.ReadFile(filepath.Join(items, name)); string(data) != want {
+				t.Errorf("audio download %v: %s = %q; want %q", args, name, data, want)
+			}
+		}
+		localCSV, _ := os.ReadFile(filepath.Join(outputDir, "show", "local.csv"))
+		if !strings.Contains(string(localCSV), "file://items/media.mp3") || !strings.Contains(string(localCSV), "file://items/2-media.mp3") {
+			t.Errorf("audio download %v: local.csv doesn't point at both files:\n%s", args, localCSV)
+		}
+	}
+}
+
 func TestAudioDownloadSync(t *testing.T) {
 	sizes := map[string]int{
 		"/show/001-pilot.mp3":        100,
