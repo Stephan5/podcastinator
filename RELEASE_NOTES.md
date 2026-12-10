@@ -6,7 +6,7 @@ Newest first. A release's description on GitHub is its section here.
 
 ### Changed
 
-* **The index page has a warm, archival look.** It reads like a card catalogue: cream paper by day and a near-black brown when the device is in dark mode, with serif titles, typewritten dates and counts, ruled index cards and bordered cover art. The link preview card is the dark version, and the favicon is a cream cassette on rust. Publish again to get it; the card is re-uploaded once, since its drawing changed.
+* The index page has a double line under its heading and above its footer, and the link preview card has one under its description. Apostrophes in titles are no longer swapped for curly ones. Publish again to get it; the card is re-uploaded once, since its drawing changed.
 
 ## 0.21.0
 
