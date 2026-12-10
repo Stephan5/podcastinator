@@ -67,10 +67,22 @@ func Write(path string, delim rune, records []Record) error {
 		sb.WriteString(strings.Join([]string{rec.Title, rec.Description, rec.Date, rec.URL, rec.GUID}, d))
 		sb.WriteByte('\n')
 	}
-	if err := os.WriteFile(path, []byte(sb.String()), 0644); err != nil {
+	if err := replaceFile(path, []byte(sb.String())); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
+}
+
+// replaceFile writes data to path by way of a temporary file, so a write that
+// fails partway, as on a full disk, leaves the old file whole: the CSV holds
+// the episodes' GUIDs, which must never change.
+func replaceFile(path string, data []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0644); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // WriteRaw writes header and rows to path as they are.
@@ -84,7 +96,7 @@ func WriteRaw(path string, delim rune, header []string, rows [][]string) error {
 	for _, row := range rows {
 		writeRow(row)
 	}
-	return os.WriteFile(path, []byte(sb.String()), 0644)
+	return replaceFile(path, []byte(sb.String()))
 }
 
 // ReadRaw returns the CSV's header and rows as they are, whatever its columns.
