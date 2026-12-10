@@ -1107,3 +1107,28 @@ func TestBuildRejectsInvalidDescription(t *testing.T) {
 		t.Errorf("Build rejected an escaped description: %v", err)
 	}
 }
+
+// Episodes that share a date keep their order in the source, read oldest
+// first, as when a whole season was published at once.
+func TestParseKeepsOrderOfEpisodesWithTheSameDate(t *testing.T) {
+	var items strings.Builder
+	for n := 30; n >= 1; n-- { // newest first, as feeds usually are
+		date := "Tue, 02 Jan 2024 09:00:00 GMT"
+		switch n {
+		case 30:
+			date = "Wed, 03 Jan 2024 09:00:00 GMT"
+		case 1:
+			date = "Mon, 01 Jan 2024 09:00:00 GMT"
+		}
+		fmt.Fprintf(&items, `<item><title>Ep %d</title><pubDate>%s</pubDate><enclosure url="https://example.com/%d.mp3"/></item>`, n, date, n)
+	}
+	feed, err := feedrss.Parse(strings.NewReader(`<rss version="2.0"><channel><title>T</title>` + items.String() + `</channel></rss>`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	for i, rec := range feed.Records {
+		if want := fmt.Sprintf("Ep %d", i+1); rec.Title != want {
+			t.Fatalf("record %d is %q; want %q", i, rec.Title, want)
+		}
+	}
+}

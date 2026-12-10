@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -521,7 +522,12 @@ func Parse(r io.Reader) (*ParsedFeed, error) {
 		})
 	}
 
-	sort.Slice(items, func(i, j int) bool {
+	// Episodes that share a date keep the source's order, read oldest first:
+	// most feeds list the newest first, so those are read backwards.
+	if len(items) > 0 && items[0].t.After(items[len(items)-1].t) {
+		slices.Reverse(items)
+	}
+	sort.SliceStable(items, func(i, j int) bool {
 		return items[i].t.Before(items[j].t)
 	})
 

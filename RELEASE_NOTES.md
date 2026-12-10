@@ -22,6 +22,8 @@ Newest first. A release's description on GitHub is its section here.
 
 * **`audio upload` and `audio download` no longer hang on a host that stops answering.** The requests that ask for an episode's size now give up after 10 seconds, and a download gives up if the host hasn't started sending within 10 seconds. Both used to wait forever, which could leave a CI run stuck until it was killed. A slow download that is still sending isn't cut off. `build`'s episode-length lookups now give up after 10 seconds too, down from 30.
 
+* **`import` and `update` keep episodes that share a date in the source's order.** When a show published several episodes with the same date, as when a whole season goes up at once, they could land in `feed.csv` in a shuffled order, and be numbered and named that way. They now keep the order the source lists them in, oldest first. Feeds already imported are unchanged; fix the order in `feed.csv` by hand if it's wrong.
+
 ## 0.24.0
 
 ### Added
