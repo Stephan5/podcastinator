@@ -648,11 +648,15 @@ func downloadDirs(f feed, outputDir string, dryRun bool) (string, string, error)
 }
 
 // episodeFilenames are the names episodes get in the bucket and in a
-// download: the episode's number, padded to the width of the last, and its
+// download: the episode's number, padded to at least three digits, and its
 // slugified title, with its URL's extension (001-episode-title.mp3). The
 // number makes each unique, whatever the URLs are called.
+const minEpisodeDigits = 3
+
 func episodeFilenames(records []feedcsv.Record) ([]string, error) {
-	width := len(strconv.Itoa(len(records)))
+	// Three digits, so a feed doesn't rename all its episodes when it reaches
+	// 10 or 100; only a feed of over 999 needs more.
+	width := max(minEpisodeDigits, len(strconv.Itoa(len(records))))
 	names := make([]string, len(records))
 	for i, rec := range records {
 		filename := filepath.Base(urlutil.StripQuery(rec.URL))

@@ -905,7 +905,7 @@ func TestAudioDownload(t *testing.T) {
 
 	archived := filepath.Join(outputDir, "show")
 	// Named as audio upload names them, whatever the URLs are called.
-	for _, name := range []string{"1-episode-1.mp3", "2-episode-2.ogg"} {
+	for _, name := range []string{"001-episode-1.mp3", "002-episode-2.ogg"} {
 		if _, err := os.Stat(filepath.Join(archived, "items", name)); err != nil {
 			t.Errorf("%s not downloaded", name)
 		}
@@ -914,7 +914,7 @@ func TestAudioDownload(t *testing.T) {
 		t.Error("foo.txt not copied correctly")
 	}
 	localCSV, _ := os.ReadFile(filepath.Join(archived, "local.csv"))
-	for _, want := range []string{"file://items/1-episode-1.mp3", "file://items/2-episode-2.ogg"} {
+	for _, want := range []string{"file://items/001-episode-1.mp3", "file://items/002-episode-2.ogg"} {
 		if !strings.Contains(string(localCSV), want) {
 			t.Errorf("local.csv missing %s:\n%s", want, localCSV)
 		}
@@ -942,13 +942,13 @@ func TestAudioDownloadSameFilename(t *testing.T) {
 			t.Fatalf("audio download %v exited %d:\n%s", args, code, out)
 		}
 		items := filepath.Join(outputDir, "show", "items")
-		for name, want := range map[string]string{"1-one.mp3": "/e/1/media.mp3", "2-two.mp3": "/e/2/media.mp3"} {
+		for name, want := range map[string]string{"001-one.mp3": "/e/1/media.mp3", "002-two.mp3": "/e/2/media.mp3"} {
 			if data, _ := os.ReadFile(filepath.Join(items, name)); string(data) != want {
 				t.Errorf("audio download %v: %s = %q; want %q", args, name, data, want)
 			}
 		}
 		localCSV, _ := os.ReadFile(filepath.Join(outputDir, "show", "local.csv"))
-		if !strings.Contains(string(localCSV), "file://items/1-one.mp3") || !strings.Contains(string(localCSV), "file://items/2-two.mp3") {
+		if !strings.Contains(string(localCSV), "file://items/001-one.mp3") || !strings.Contains(string(localCSV), "file://items/002-two.mp3") {
 			t.Errorf("audio download %v: local.csv doesn't point at both files:\n%s", args, localCSV)
 		}
 	}
@@ -978,7 +978,7 @@ func TestAudioDownloadSync(t *testing.T) {
 
 	feedRoot := t.TempDir()
 	outputDir := t.TempDir()
-	// Named 1-pilot.mp3 to 6-truncated.mp3, from their numbers and titles.
+	// Named 001-pilot.mp3 to 006-truncated.mp3, from their numbers and titles.
 	var rows []string
 	for i, title := range []string{"Pilot", "New Episode", "Second", "Retitled", "156 Numbered", "Truncated"} {
 		ext := ".mp3"
@@ -993,12 +993,12 @@ func TestAudioDownloadSync(t *testing.T) {
 	items := filepath.Join(outputDir, "show", "items")
 	os.MkdirAll(items, 0755)
 	for name, n := range map[string]int{
-		"001-pilot.mp3":   100, // padding
-		"2-second.mp3":    300, // renumbered
-		"3-old-title.mp3": 400, // size
-		"5-numbered.m4a":  500, // title
-		"6-truncated.mp3": 10,  // wrong size: downloaded again
-		"099-removed.mp3": 7,   // not in the feed: left alone
+		"1-pilot.mp3":       100, // padding
+		"002-second.mp3":    300, // renumbered
+		"003-old-title.mp3": 400, // size
+		"005-numbered.m4a":  500, // title
+		"006-truncated.mp3": 10,  // wrong size: downloaded again
+		"099-removed.mp3":   7,   // not in the feed: left alone
 	} {
 		os.WriteFile(filepath.Join(items, name), make([]byte, n), 0644)
 	}
@@ -1018,10 +1018,10 @@ func TestAudioDownloadSync(t *testing.T) {
 		t.Fatalf("dry run exited %d:\n%s", code, out)
 	}
 	for _, want := range []string{
-		"would rename 001-pilot.mp3 to 1-pilot.mp3 (padding)",
-		"would rename 2-second.mp3 to 3-second.mp3 (renumbered)",
-		"would rename 3-old-title.mp3 to 4-retitled.mp3 (size)",
-		"would rename 5-numbered.m4a to 5-156-numbered.m4a (title)",
+		"would rename 1-pilot.mp3 to 001-pilot.mp3 (padding)",
+		"would rename 002-second.mp3 to 003-second.mp3 (renumbered)",
+		"would rename 003-old-title.mp3 to 004-retitled.mp3 (size)",
+		"would rename 005-numbered.m4a to 005-156-numbered.m4a (title)",
 		"would download, not in items/",
 		"would download, 10 bytes here, 600 at its URL",
 		"099-removed.mp3 isn't in the feed, left alone",
@@ -1043,15 +1043,15 @@ func TestAudioDownloadSync(t *testing.T) {
 		t.Fatalf("sync exited %d:\n%s", code, out)
 	}
 	want := map[string]int64{
-		"1-pilot.mp3": 100, "2-new-episode.mp3": 200, "3-second.mp3": 300,
-		"4-retitled.mp3": 400, "5-156-numbered.m4a": 500, "6-truncated.mp3": 600,
+		"001-pilot.mp3": 100, "002-new-episode.mp3": 200, "003-second.mp3": 300,
+		"004-retitled.mp3": 400, "005-156-numbered.m4a": 500, "006-truncated.mp3": 600,
 		"099-removed.mp3": 7,
 	}
 	if got := listing(); !reflect.DeepEqual(got, want) {
 		t.Errorf("items/ after sync:\n got %v\nwant %v\noutput:\n%s", got, want, out)
 	}
 	localCSV, _ := os.ReadFile(filepath.Join(outputDir, "show", "local.csv"))
-	if !strings.Contains(string(localCSV), "file://items/5-156-numbered.m4a") {
+	if !strings.Contains(string(localCSV), "file://items/005-156-numbered.m4a") {
 		t.Errorf("local.csv missing a renamed episode:\n%s", localCSV)
 	}
 
@@ -1091,7 +1091,7 @@ func TestAudioDownloadSync(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "show: 5 deleted (1 episodes)") {
 		t.Errorf("--delete --force exited %d:\n%s", code, out)
 	}
-	if got := listing(); !reflect.DeepEqual(got, map[string]int64{"1-pilot.mp3": 100}) {
+	if got := listing(); !reflect.DeepEqual(got, map[string]int64{"001-pilot.mp3": 100}) {
 		t.Errorf("items/ after --delete --force: %v", got)
 	}
 	for _, args := range [][]string{{"--delete"}, {"--sync", "--force"}} {
@@ -1132,7 +1132,7 @@ func TestAudioUploadDstURLHasSlashBetweenBucketAndKey(t *testing.T) {
 	// Already at its destination, so this makes no S3 calls.
 	writeFeed(t, feedRoot, "my-show", `{"title":"My Show"}`,
 		episode("Episode 1", "Sat, 29 Jun 2002 03:00:00 GMT",
-			fmt.Sprintf("https://s3.%s.amazonaws.com/%s/my-show/01-episode-1.mp3", region, bucket)))
+			fmt.Sprintf("https://s3.%s.amazonaws.com/%s/my-show/001-episode-1.mp3", region, bucket)))
 
 	out, _ := run("audio", "upload", "my-show", "--verbose", "--feed-dir", feedRoot)
 
@@ -1162,7 +1162,7 @@ func TestAudioUploadPointsAtPublicURL(t *testing.T) {
 		`{"bucket":"my-bucket","region":"eu-west-2","public_url":"`+cdn.URL+`"}`), 0644)
 	writeFeed(t, feedRoot, "my-show", `{"title":"My Show"}`,
 		episode("Episode 1", "Sat, 29 Jun 2002 03:00:00 GMT",
-			"https://s3.eu-west-2.amazonaws.com/my-bucket/my-show/1-episode-1.mp3"))
+			"https://s3.eu-west-2.amazonaws.com/my-bucket/my-show/001-episode-1.mp3"))
 
 	out, code := run("audio", "upload", "my-show", "--feed-dir", feedRoot)
 	if code != 0 {
@@ -1172,11 +1172,11 @@ func TestAudioUploadPointsAtPublicURL(t *testing.T) {
 		t.Errorf("expected the episode to be pointed at its public URL:\n%s", out)
 	}
 	csv, _ := os.ReadFile(filepath.Join(feedRoot, "my-show", "feed.csv"))
-	if !strings.Contains(string(csv), "\x1f"+cdn.URL+"/my-show/1-episode-1.mp3\x1f") {
+	if !strings.Contains(string(csv), "\x1f"+cdn.URL+"/my-show/001-episode-1.mp3\x1f") {
 		t.Errorf("expected the CSV to use the public URL:\n%s", csv)
 	}
 	// It checked the public URL serves the episode, and touched nothing else.
-	if strings.Join(heads, ",") != "HEAD /my-show/1-episode-1.mp3" {
+	if strings.Join(heads, ",") != "HEAD /my-show/001-episode-1.mp3" {
 		t.Errorf("requests to the public URL: %v", heads)
 	}
 
@@ -1607,8 +1607,8 @@ func TestAudioUploadResumes(t *testing.T) {
 		episode("Ep1", "Sat, 29 Jun 2002 03:00:00 GMT", audio.URL+"/ep1.mp3"),
 		episode("Ep2", "Sat, 06 Jul 2002 03:00:00 GMT", audio.URL+"/ep2.mp3"))
 	csvPath := filepath.Join(dir, "feed.csv")
-	ep1URL := cdn.URL + "/" + prefix + "/show/1-ep1.mp3"
-	ep2URL := cdn.URL + "/" + prefix + "/show/2-ep2.mp3"
+	ep1URL := cdn.URL + "/" + prefix + "/show/001-ep1.mp3"
+	ep2URL := cdn.URL + "/" + prefix + "/show/002-ep2.mp3"
 
 	out, code := run("audio", "upload", "show", "--feed-dir", feedRoot)
 	if code == 0 {
@@ -1668,7 +1668,7 @@ func TestUpdateBuildUploadsHostedFeed(t *testing.T) {
 		t.Fatalf("update --build exited %d:\n%s", code, out)
 	}
 	csv, _ := os.ReadFile(filepath.Join(feedRoot, "bill-ben", "feed.csv"))
-	if !strings.Contains(string(csv), "\x1f"+cdn.URL+"/"+prefix+"/bill-ben/2-episode-two.mp3\x1f") {
+	if !strings.Contains(string(csv), "\x1f"+cdn.URL+"/"+prefix+"/bill-ben/002-episode-two.mp3\x1f") {
 		t.Errorf("expected Episode Two uploaded to the bucket:\n%s", csv)
 	}
 	out, _ = run("status", "--feed-dir", feedRoot)
@@ -1876,7 +1876,7 @@ func TestAudioUploadArchives(t *testing.T) {
 
 	// Ep1 is in the archive already, from a run that stopped before uploading it.
 	os.MkdirAll(items, 0755)
-	os.WriteFile(filepath.Join(items, "1-ep1.mp3"), mp3, 0644)
+	os.WriteFile(filepath.Join(items, "001-ep1.mp3"), mp3, 0644)
 
 	out, code := run("audio", "upload", "show", "--feed-dir", feedRoot)
 	if code != 0 {
@@ -1899,7 +1899,7 @@ func TestAudioUploadArchives(t *testing.T) {
 	if strings.Join(gets, ",") != "/ep2.mp3" {
 		t.Errorf("expected only Ep2 downloaded, once; got %v", gets)
 	}
-	for _, name := range []string{"1-ep1.mp3", "2-ep2.mp3", "3-ep3.mp3"} {
+	for _, name := range []string{"001-ep1.mp3", "002-ep2.mp3", "003-ep3.mp3"} {
 		if data, err := os.ReadFile(filepath.Join(items, name)); err != nil || !bytes.Equal(data, mp3) {
 			t.Errorf("expected %s in the archive: %v", name, err)
 		}
@@ -1913,7 +1913,7 @@ func TestAudioUploadArchives(t *testing.T) {
 		}
 	}
 	localCSV, _ := os.ReadFile(filepath.Join(archiveRoot, "show", "local.csv"))
-	if !strings.Contains(string(localCSV), "\x1ffile://items/2-ep2.mp3\x1f") {
+	if !strings.Contains(string(localCSV), "\x1ffile://items/002-ep2.mp3\x1f") {
 		t.Errorf("expected local.csv pointing at the archive:\n%s", localCSV)
 	}
 	if _, err := os.Stat(filepath.Join(archiveRoot, "show", "feed.csv")); err != nil {
@@ -1928,7 +1928,7 @@ func TestAudioUploadArchives(t *testing.T) {
 
 	// An episode in the bucket but not the archive isn't downloaded again,
 	// but is pointed out.
-	os.Remove(filepath.Join(items, "2-ep2.mp3"))
+	os.Remove(filepath.Join(items, "002-ep2.mp3"))
 	out, code = run("audio", "upload", "show", "--feed-dir", feedRoot)
 	want := "show: 1 episode(s) aren't in the archive; podcastinator audio download show " + archiveRoot + " --sync fetches them"
 	if code != 0 || !strings.Contains(out, want) {
@@ -1977,7 +1977,7 @@ func TestUpdateBuildArchives(t *testing.T) {
 	if code != 0 || !strings.Contains(out, `bill-ben: episode 2, "Episode Two": downloading to the archive and uploading to S3`) {
 		t.Fatalf("update --build --archive exited %d:\n%s", code, out)
 	}
-	if _, err := os.Stat(filepath.Join(archiveRoot, "bill-ben", "items", "2-episode-two.mp3")); err != nil {
+	if _, err := os.Stat(filepath.Join(archiveRoot, "bill-ben", "items", "002-episode-two.mp3")); err != nil {
 		t.Errorf("expected Episode Two in the archive: %v", err)
 	}
 	if !strings.Contains(out, "bill-ben: 1 episode(s) aren't in the archive") {

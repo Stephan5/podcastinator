@@ -26,10 +26,18 @@ func TestEpisodeFilenames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Ten episodes, so numbers are padded to two digits.
-	want := []string{"01-pilot.mp3", "02-bill-ben-s-q-a.mp3", "03-pilot.mp3", "04-n-code.M4A"}
-	if !slices.Equal(got[:4], want) || got[9] != "10-n-code.mp3" {
-		t.Errorf("episodeFilenames = %q; want it to start %q and end 10-n-code.mp3", got, want)
+	want := []string{"001-pilot.mp3", "002-bill-ben-s-q-a.mp3", "003-pilot.mp3", "004-n-code.M4A"}
+	if !slices.Equal(got[:4], want) || got[9] != "010-n-code.mp3" {
+		t.Errorf("episodeFilenames = %q; want it to start %q and end 010-n-code.mp3", got, want)
+	}
+
+	// Only a feed of over 999 episodes gets more digits.
+	many := make([]feedcsv.Record, 1000)
+	for i := range many {
+		many[i] = feedcsv.Record{Title: "Ep", URL: "https://example.com/ep.mp3"}
+	}
+	if got, _ := episodeFilenames(many); got[0] != "0001-ep.mp3" || got[999] != "1000-ep.mp3" {
+		t.Errorf("1000 episodes: got %q … %q; want 0001-ep.mp3 … 1000-ep.mp3", got[0], got[999])
 	}
 
 	records[1].URL = "https://example.com/page.html"
