@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1001,8 +1000,7 @@ func downloadFileRetrying(url, dstPath string) error {
 }
 
 func downloadFile(url, dstPath string) error {
-	// No client timeout: episodes can be large and slow to download.
-	resp, err := http.Get(url) //nolint:noctx
+	resp, err := s3util.DownloadClient.Get(url) //nolint:noctx
 	if err != nil {
 		return err
 	}
