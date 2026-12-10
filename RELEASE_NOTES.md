@@ -2,6 +2,12 @@
 
 Newest first. A release's description on GitHub is its section here.
 
+## Unreleased
+
+### Changed
+
+* **Titles on the index page wrap in balanced lines.** The page heading, show titles on cards, tiles and the subscribe panel, and author names now split into lines of even length instead of leaving one word on its own. The tagline under the heading wraps to fill the width without a lone last word. Publish again to get it.
+
 ## 0.23.0
 
 ### Changed
