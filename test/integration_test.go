@@ -1471,6 +1471,68 @@ func TestAudioPruneRecognisesPublicURLs(t *testing.T) {
 	}
 }
 
+// TestAudioPruneDeleteGuard checks prune --delete stops, deleting nothing,
+// when it would delete more episodes than it keeps, as a feed.csv cut short
+// would make it, unless given --force.
+func TestAudioPruneDeleteGuard(t *testing.T) {
+	bucket := s3TestBucket(t)
+	prefix := fmt.Sprintf("it-prune-guard-%d", os.Getpid())
+	cdn := fakeCDN(t, bucket)
+
+	cfg, err := config.LoadDefaultConfig(context.Background(), config.WithRegion("eu-west-2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := s3.NewFromConfig(cfg, func(o *s3.Options) { o.UsePathStyle = true })
+	names := []string{"1-ep1.mp3", "2-ep2.mp3", "3-ep3.mp3", "feed.xml", "image.jpg"}
+	for _, name := range names {
+		if _, err := client.PutObject(context.Background(), &s3.PutObjectInput{
+			Bucket: aws.String(bucket),
+			Key:    aws.String(prefix + "/show/" + name),
+			Body:   strings.NewReader("audio"),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remaining := func() int {
+		out, err := client.ListObjectsV2(context.Background(), &s3.ListObjectsV2Input{
+			Bucket: aws.String(bucket),
+			Prefix: aws.String(prefix + "/show/"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(out.Contents)
+	}
+
+	feedRoot := t.TempDir()
+	os.WriteFile(filepath.Join(feedRoot, "hosting.json"), []byte(fmt.Sprintf(
+		`{"bucket":%q,"region":"eu-west-2","prefix":%q,"public_url":%q}`, bucket, prefix, cdn.URL)), 0644)
+	// feed.csv has lost two of its three episodes.
+	writeFeed(t, feedRoot, "show", `{"title":"Show"}`,
+		episode("Ep1", "Sat, 29 Jun 2002 03:00:00 GMT", cdn.URL+"/"+prefix+"/show/1-ep1.mp3"))
+
+	out, code := run("audio", "prune", "show", "--delete", "--feed-dir", feedRoot)
+	if code == 0 || !strings.Contains(out, "--delete would delete 2 files and keep 1") {
+		t.Errorf("expected prune --delete to refuse, exit %d:\n%s", code, out)
+	}
+	if n := remaining(); n != len(names) {
+		t.Fatalf("prune --delete deleted %d object(s) when it should have stopped:\n%s", len(names)-n, out)
+	}
+
+	if out, code := run("audio", "prune", "show", "--force", "--feed-dir", feedRoot); code == 0 {
+		t.Errorf("expected --force without --delete to fail:\n%s", out)
+	}
+
+	out, code = run("audio", "prune", "show", "--delete", "--force", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("prune --delete --force exited %d:\n%s", code, out)
+	}
+	if n := remaining(); n != 3 {
+		t.Errorf("expected only 1-ep1.mp3, feed.xml and image.jpg left, got %d object(s):\n%s", n, out)
+	}
+}
+
 // TestAudioUploadResumes checks a failed upload keeps the episodes it
 // finished, a rerun doesn't download episodes already in the bucket, and a
 // download that drops partway is retried.

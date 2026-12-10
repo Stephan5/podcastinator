@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -430,6 +431,7 @@ func uploadFile(ctx context.Context, client *s3util.Client, path, bucket, key, c
 func newAudioPruneCmd() *cobra.Command {
 	var (
 		del           bool
+		force         bool
 		failOnOrphans bool
 	)
 
@@ -438,7 +440,9 @@ func newAudioPruneCmd() *cobra.Command {
 		Short: "Find audio in the bucket that the feed's CSV no longer points at",
 		Long: `Compares the objects under <prefix>/<feed>/ in the bucket with the URLs in
 <feed>/feed.csv and lists the ones nothing points at. feed.xml and image.jpg
-are never listed. Only reports unless --delete is passed.
+are never listed. Only reports unless --delete is passed. --delete stops
+before deleting anything if it would delete more files than it keeps, as a
+truncated feed.csv would make it; --force deletes them anyway.
 
 Exits 2 when orphans are found and --fail-on-orphans is set.`,
 		Args: cobra.ExactArgs(1),
@@ -455,16 +459,20 @@ Exits 2 when orphans are found and --fail-on-orphans is set.`,
 			if err != nil {
 				return err
 			}
-			return runAudioPrune(cmd.Context(), f, host, del, failOnOrphans)
+			if force && !del {
+				return fmt.Errorf("--force needs --delete")
+			}
+			return runAudioPrune(cmd.Context(), f, host, del, force, failOnOrphans)
 		},
 	}
 
 	cmd.Flags().BoolVar(&del, "delete", false, "Delete the orphaned objects")
+	cmd.Flags().BoolVar(&force, "force", false, "With --delete, delete even when that's more files than it keeps")
 	cmd.Flags().BoolVar(&failOnOrphans, "fail-on-orphans", false, "Exit with code 2 if orphans are found")
 	return cmd
 }
 
-func runAudioPrune(ctx context.Context, f feed, host *hosting.Config, del, failOnOrphans bool) error {
+func runAudioPrune(ctx context.Context, f feed, host *hosting.Config, del, force, failOnOrphans bool) error {
 	bucket := host.Bucket
 	keyRoot := host.KeyRoot(f.slug)
 
@@ -506,9 +514,13 @@ func runAudioPrune(ctx context.Context, f feed, host *hosting.Config, del, failO
 	fmt.Printf("Remote keys in S3: %d\n", len(remoteKeys))
 
 	var orphans []string
+	kept := 0 // episodes in the bucket that the CSV points at
 	for _, key := range remoteKeys {
-		if !referenced[key] {
+		switch {
+		case !referenced[key]:
 			orphans = append(orphans, key)
+		case !slices.Contains(notAudio, strings.TrimPrefix(key, keyRoot)):
+			kept++
 		}
 	}
 	if len(orphans) == 0 {
@@ -522,6 +534,12 @@ func runAudioPrune(ctx context.Context, f feed, host *hosting.Config, del, failO
 	}
 
 	if del {
+		// A truncated or emptied feed.csv would make most episodes orphans:
+		// stop before deleting them, as audio download --sync --delete does.
+		if !force && len(orphans) > kept {
+			return fmt.Errorf("--delete would delete %d files and keep %d; check feed.csv, then pass --force to delete them anyway",
+				len(orphans), kept)
+		}
 		fmt.Println("\nDeleting orphaned self-hosted file(s)...")
 		for _, key := range orphans {
 			fmt.Printf("  DELETE s3://%s/%s\n", bucket, key)

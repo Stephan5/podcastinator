@@ -8,6 +8,8 @@ Newest first. A release's description on GitHub is its section here.
 
 * **The subscribe sheet slides open and closed on phones.** Picking a show slides the sheet up from the bottom as the page behind fades, instead of it popping into place. The X, a tap outside it and Escape slide it back down the way a swipe does. Anyone who asks their phone to reduce motion still gets it straight away. Publish again to get it.
 
+* **`audio prune --delete` won't delete more episodes than it keeps without `--force`.** A `feed.csv` that was emptied or cut short made every episode look orphaned, and `--delete` removed them from the bucket. It now stops before deleting anything and says how many it would delete and keep, as `audio download --sync --delete` already did. If you prune in a script after removing most of a feed's episodes on purpose, add `--force`.
+
 ### Fixed
 
 * **Episode links with more than one query parameter work in podcast apps.** `build` escaped the `&` in an episode's audio URL twice, so `?a=1&b=2` reached apps as `?a=1&amp;b=2` and everything after the first parameter was lost. Episodes keep their GUIDs, so subscribers won't see them again. Rebuild your feeds and publish again.

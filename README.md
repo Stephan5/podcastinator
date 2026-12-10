@@ -361,7 +361,7 @@ podcastinator audio prune example-show --delete            # and delete
 podcastinator audio prune example-show --fail-on-orphans   # exit 2 if any
 ```
 
-Compares the objects under `<prefix>/<slug>/` with the URLs in the CSV and reports, and with `--delete` deletes, files nothing points at. `feed.xml` and `image.jpg` are never orphans.
+Compares the objects under `<prefix>/<slug>/` with the URLs in the CSV and reports, and with `--delete` deletes, files nothing points at. `feed.xml` and `image.jpg` are never orphans. `--delete` stops before deleting anything if it would delete more files than it keeps, as a `feed.csv` cut short would make it; check the CSV, then add `--force` to delete them anyway.
 
 ### `audio download`
 
