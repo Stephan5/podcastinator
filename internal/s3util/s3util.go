@@ -20,6 +20,22 @@ import (
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
+// headClient makes HEAD requests, which take seconds, so it gives up on a
+// host that stops answering.
+var headClient = &http.Client{Timeout: 10 * time.Second}
+
+// DownloadClient downloads episodes. It has no overall timeout, as episodes
+// can be large and slow, but gives up on a host that doesn't start answering.
+// shortcut: a download that stalls once it has started still waits forever;
+// add an idle-read timeout if that turns up.
+var DownloadClient = &http.Client{Transport: downloadTransport()}
+
+func downloadTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = 10 * time.Second
+	return t
+}
+
 type Client struct {
 	svc *s3.Client
 	tm  *transfermanager.Client
@@ -81,7 +97,7 @@ func (c *Client) DownloadAndUpload(ctx context.Context, srcURL, bucket, key, con
 
 // downloadAndUpload reports whether a failure is worth retrying.
 func (c *Client) downloadAndUpload(ctx context.Context, srcURL, bucket, key, contentType string) (bool, error) {
-	resp, err := http.Get(srcURL) //nolint:noctx
+	resp, err := DownloadClient.Get(srcURL) //nolint:noctx
 	if err != nil {
 		return true, fmt.Errorf("download %s: %w", srcURL, err)
 	}
@@ -224,7 +240,7 @@ func ValidateURL(rawURL string) error {
 // HeadSize fails unless a HEAD request for rawURL succeeds, and returns the
 // Content-Length it reports, or -1 if it reports none.
 func HeadSize(rawURL string) (int64, error) {
-	resp, err := http.Head(rawURL) //nolint:noctx
+	resp, err := headClient.Head(rawURL) //nolint:noctx
 	if err != nil {
 		return -1, err
 	}
