@@ -141,6 +141,10 @@ footer { display: flex; align-items: flex-start; gap: 16px 56px; margin-top: 64p
   .panel.modal .sheet { gap: 16px; padding: 12px 20px calc(24px + env(safe-area-inset-bottom)); }
   .panel.modal .grabber { display: block; align-self: center; width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); }
   .panel.modal .close { display: flex; }
+  /* Opening slides the sheet up; dismiss() slides it back down before closing. */
+  .panel.modal { animation: sheet-in 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+  .panel.modal::backdrop { animation: fade-in 0.3s ease-out; transition: opacity 0.2s ease-out; }
+  .panel.modal.leaving::backdrop { opacity: 0; }
   .show { gap: 16px; }
   .head { align-items: flex-start; gap: 16px; }
   .head img { width: 76px; height: 76px; }
@@ -153,6 +157,11 @@ footer { display: flex; align-items: flex-start; gap: 16px 56px; margin-top: 64p
 }
 body.locked { overflow: hidden; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .panel.modal, .panel.modal::backdrop { animation: none; }
+}
 .copy-btn:focus-visible { outline-offset: -2px; }
 .copy input:focus-visible { outline: none; }
 .panel:focus-visible { outline: none; }
@@ -278,6 +287,7 @@ body.locked { overflow: hidden; }
   var shows = panel.querySelectorAll('.show');
   var narrow = window.matchMedia('(max-width: 899px)');
   var canModal = typeof panel.showModal === 'function';
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   // Shows with an episode in the last year, other than favourites, move up
   // into "Recently updated", newest first. Cards for those, and favourites
@@ -391,15 +401,31 @@ body.locked { overflow: hidden; }
   // close fires after the fact, so ignore it if the panel has reopened since.
   panel.addEventListener('close', function () {
     if (panel.open) return;
-    panel.classList.remove('modal');
+    panel.classList.remove('modal', 'leaving');
     panel.style.transition = panel.style.transform = '';
     document.body.classList.remove('locked');
     if (narrow.matches) select(null);
     else panel.show();
   });
+  // Slide the sheet away, then close it. Wide screens just close.
+  function dismiss() {
+    if (!panel.classList.contains('modal') || still.matches) { panel.close(); return; }
+    if (panel.classList.contains('leaving')) return;
+    panel.classList.add('leaving');
+    panel.style.transition = 'transform 0.2s ease-out';
+    panel.style.transform = 'translateY(100%)';
+    // Skip if the sheet already closed some other way, or reopened since.
+    setTimeout(function () { if (panel.classList.contains('leaving')) panel.close(); }, 200);
+  }
+  // Escape slides it away too.
+  panel.addEventListener('cancel', function (e) {
+    if (!panel.classList.contains('modal')) return;
+    e.preventDefault();
+    dismiss();
+  });
   // A click on the backdrop lands on the dialog itself.
   panel.addEventListener('click', function (e) {
-    if (e.target === panel && panel.classList.contains('modal')) panel.close();
+    if (e.target === panel && panel.classList.contains('modal')) dismiss();
   });
 
   // The sheet can be swiped down to dismiss once it's scrolled to the top.
@@ -427,9 +453,9 @@ body.locked { overflow: hidden; }
     var away = e.type === 'touchend' && (fling || dy > panel.offsetHeight / 4);
     startY = null;
     dragging = false;
+    if (away) { dismiss(); return; }
     panel.style.transition = 'transform 0.2s ease-out';
-    panel.style.transform = away ? 'translateY(100%)' : '';
-    if (away) setTimeout(function () { panel.close(); }, 200);
+    panel.style.transform = '';
   }
   panel.addEventListener('touchend', release);
   panel.addEventListener('touchcancel', release);
@@ -441,7 +467,7 @@ body.locked { overflow: hidden; }
       if (narrow.matches) openSheet();
       return;
     }
-    if (e.target.closest('.close')) { panel.close(); return; }
+    if (e.target.closest('.close')) { dismiss(); return; }
     var more = e.target.closest('.more');
     if (more) {
       more.parentNode.querySelector('.desc').classList.add('full');
