@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -138,7 +139,10 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config, arch *arc
 	}
 
 	itemCount := len(records)
-	paddingWidth := len(fmt.Sprintf("%d", itemCount))
+	names, err := episodeFilenames(records)
+	if err != nil {
+		return 0, err
+	}
 
 	if verbose {
 		fmt.Printf("Feed:          %q\n", f.slug)
@@ -159,19 +163,9 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config, arch *arc
 	updated := 0
 	for i, rec := range records {
 		num := i + 1
-		paddedNum := fmt.Sprintf("%0*d", paddingWidth, num)
 		srcURL := rec.URL
-
-		cleanURL := urlutil.StripQuery(srcURL)
-		filename := filepath.Base(cleanURL)
-
-		ext := filepath.Ext(filename)
-		if !isSupportedAudioExt(ext) {
-			return 0, fmt.Errorf("item %d (%q): unsupported extension %q in %q", num, rec.Title, ext, filename)
-		}
-
-		slug := urlutil.Slugify(fmt.Sprintf("%s-%s", paddedNum, rec.Title))
-		dstFilename := slug + ext
+		dstFilename := names[i]
+		ext := filepath.Ext(dstFilename)
 		dstKey := keyRoot + dstFilename
 		httpDstURL, _ := urlutil.Encode(baseHTTPDst + dstFilename)
 		s3DstURL := "s3://" + bucket + "/" + dstKey
@@ -347,14 +341,12 @@ func finishArchive(f feed, arch *archiver, archiveDir string, records []feedcsv.
 	if archived > 0 {
 		fmt.Printf("%s: archived %d episode(s) to %s\n", f.slug, archived, archiveDir)
 	}
+	names, err := episodeFilenames(records)
+	if err != nil {
+		return err
+	}
 	missing := 0
-	seen := map[string]bool{}
-	for _, rec := range records {
-		name := localFilename(rec)
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
+	for _, name := range names {
 		if !haveFile(filepath.Join(archiveDir, "items", name), -1) {
 			missing++
 		}
@@ -555,7 +547,8 @@ func newAudioDownloadCmd() *cobra.Command {
 		Short: "Download a feed's episodes for safekeeping",
 		Long: `Downloads every episode in <feed>/feed.csv to <dir>/<feed>/items/, copies the
 feed's files alongside, and writes a local.csv pointing at the downloads with
-file://items/<filename> URLs.
+file://items/<filename> URLs. Each file is named as audio upload names it in
+the bucket, NNN-slugified-title.ext, whatever its URL is called.
 
   <dir>/<feed>/
     items/        the episodes
@@ -637,10 +630,22 @@ func downloadDirs(f feed, outputDir string, dryRun bool) (string, string, error)
 	return dstDir, mediaDir, nil
 }
 
-// localFilename is the name audio download gives an episode's file: the last
-// part of its URL, without the query.
-func localFilename(rec feedcsv.Record) string {
-	return filepath.Base(urlutil.StripQuery(rec.URL))
+// episodeFilenames are the names episodes get in the bucket and in a
+// download: the episode's number, padded to the width of the last, and its
+// slugified title, with its URL's extension (001-episode-title.mp3). The
+// number makes each unique, whatever the URLs are called.
+func episodeFilenames(records []feedcsv.Record) ([]string, error) {
+	width := len(strconv.Itoa(len(records)))
+	names := make([]string, len(records))
+	for i, rec := range records {
+		filename := filepath.Base(urlutil.StripQuery(rec.URL))
+		ext := filepath.Ext(filename)
+		if !isSupportedAudioExt(ext) {
+			return nil, fmt.Errorf("item %d (%q): unsupported extension %q in %q", i+1, rec.Title, ext, filename)
+		}
+		names[i] = urlutil.Slugify(fmt.Sprintf("%0*d-%s", width, i+1, rec.Title)) + ext
+	}
+	return names, nil
 }
 
 func runAudioDownload(f feed, outputDir string) error {
@@ -658,11 +663,12 @@ func runAudioDownload(f feed, outputDir string) error {
 		return fmt.Errorf("read CSV: %w", err)
 	}
 
+	names, err := episodeFilenames(records)
+	if err != nil {
+		return err
+	}
 	for i, rec := range records {
-		filename := localFilename(rec)
-		if !isSupportedAudioExt(filepath.Ext(filename)) {
-			return fmt.Errorf("item %d (%q): unsupported extension in %q", i+1, rec.Title, filename)
-		}
+		filename := names[i]
 
 		encodedURL, _ := urlutil.Encode(rec.URL)
 		fmt.Printf("Item %d: %q\n  Downloading from: %s\n", i+1, rec.Title, encodedURL)
@@ -696,9 +702,13 @@ func writeLocalCopy(f feed, dstDir string, records []feedcsv.Record) error {
 			fmt.Printf("Warning: could not copy %q: %v\n", entry.Name(), err)
 		}
 	}
+	names, err := episodeFilenames(records)
+	if err != nil {
+		return err
+	}
 	localRecords := make([]feedcsv.Record, len(records))
 	for i, rec := range records {
-		rec.URL = "file://items/" + localFilename(rec)
+		rec.URL = "file://items/" + names[i]
 		localRecords[i] = rec
 	}
 	if err := feedcsv.Write(filepath.Join(dstDir, "local.csv"), f.cfg.DelimiterRune(), localRecords); err != nil {
@@ -748,17 +758,13 @@ func runAudioSync(f feed, outputDir string, opts syncOptions) error {
 		url   string
 		size  int64
 	}
+	names, err := episodeFilenames(records)
+	if err != nil {
+		return err
+	}
 	var episodes []episode
-	seen := map[string]bool{}
 	for i, rec := range records {
-		name := localFilename(rec)
-		if !isSupportedAudioExt(filepath.Ext(name)) {
-			return fmt.Errorf("item %d (%q): unsupported extension in %q", i+1, rec.Title, name)
-		}
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
+		name := names[i]
 		encodedURL, _ := urlutil.Encode(rec.URL)
 		episodes = append(episodes, episode{num: i + 1, title: rec.Title, name: name, url: encodedURL, size: -1})
 	}

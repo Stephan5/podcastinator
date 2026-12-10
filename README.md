@@ -372,7 +372,7 @@ podcastinator audio download example-show ./archive --sync             # bring a
 podcastinator audio download example-show ./archive --sync --delete    # and delete files no longer in the feed
 ```
 
-Downloads all episode audio to `archive/example-show/items/` (`<dir>` is the folder that holds each feed's folder, not the feed's own), copies the feed's files alongside, and writes a `local.csv` with `file://items/<filename>` URLs. Each file is downloaded to `<name>.part` and renamed into place once complete, so a failed download never replaces a good file.
+Downloads all episode audio to `archive/example-show/items/` (`<dir>` is the folder that holds each feed's folder, not the feed's own), copies the feed's files alongside, and writes a `local.csv` with `file://items/<filename>` URLs. Each file is named as [`audio upload`](#audio-upload) names it in the bucket, from the episode's number and title (`001-episode-title.mp3`), whatever its URL is called, so a self-hosted feed's files have the same names here as in the bucket. Each file is downloaded to `<name>.part` and renamed into place once complete, so a failed download never replaces a good file.
 
 `--sync` brings an earlier download up to date without downloading it all again. It sends a `HEAD` request for each episode to get its size, 8 at a time by default (`--concurrency` changes that), then finds each episode among the files already in `items/`, renaming any whose name has changed since:
 

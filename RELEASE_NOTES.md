@@ -12,6 +12,8 @@ Newest first. A release's description on GitHub is its section here.
 
 * **Episode links with more than one query parameter work in podcast apps.** `build` escaped the `&` in an episode's audio URL twice, so `?a=1&b=2` reached apps as `?a=1&amp;b=2` and everything after the first parameter was lost. Episodes keep their GUIDs, so subscribers won't see them again. Rebuild your feeds and publish again.
 
+* **`audio download` names files the way `audio upload` does, so it keeps every episode.** Files were named after the end of their URL, so on hosts that call every episode `media.mp3`, each download overwrote the last, `--sync` only fetched the first, and `local.csv` pointed every episode at that one file. Each file is now named from the episode's number and title (`001-episode-title.mp3`), as it is in the bucket. Nothing changes for self-hosted feeds. For a download of a feed that isn't self-hosted, run `audio download <feed> <dir> --sync`: it renames the files it can match by size and downloads the rest.
+
 ## 0.24.0
 
 ### Added

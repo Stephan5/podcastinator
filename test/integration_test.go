@@ -904,7 +904,8 @@ func TestAudioDownload(t *testing.T) {
 	}
 
 	archived := filepath.Join(outputDir, "show")
-	for _, name := range []string{"Free_Test_Data_100KB_MP3.mp3", "Free_Test_Data_100KB_OGG.ogg"} {
+	// Named as audio upload names them, whatever the URLs are called.
+	for _, name := range []string{"1-episode-1.mp3", "2-episode-2.ogg"} {
 		if _, err := os.Stat(filepath.Join(archived, "items", name)); err != nil {
 			t.Errorf("%s not downloaded", name)
 		}
@@ -913,21 +914,54 @@ func TestAudioDownload(t *testing.T) {
 		t.Error("foo.txt not copied correctly")
 	}
 	localCSV, _ := os.ReadFile(filepath.Join(archived, "local.csv"))
-	for _, want := range []string{"file://items/Free_Test_Data_100KB_MP3.mp3", "file://items/Free_Test_Data_100KB_OGG.ogg"} {
+	for _, want := range []string{"file://items/1-episode-1.mp3", "file://items/2-episode-2.ogg"} {
 		if !strings.Contains(string(localCSV), want) {
 			t.Errorf("local.csv missing %s:\n%s", want, localCSV)
 		}
 	}
 }
 
+// TestAudioDownloadSameFilename checks episodes whose URLs all end in the same
+// name, as some hosts' do, each get a file of their own.
+func TestAudioDownloadSameFilename(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(r.URL.Path)) // each episode's audio differs
+	}))
+	defer srv.Close()
+
+	feedRoot := t.TempDir()
+	outputDir := t.TempDir()
+	writeFeed(t, feedRoot, "show", `{"title":"Show"}`,
+		episode("One", "Sat, 29 Jun 2002 03:00:00 GMT", srv.URL+"/e/1/media.mp3"),
+		episode("Two", "Sat, 06 Jul 2002 03:00:00 GMT", srv.URL+"/e/2/media.mp3"))
+
+	for _, args := range [][]string{nil, {"--sync"}} {
+		os.RemoveAll(filepath.Join(outputDir, "show"))
+		out, code := run(append([]string{"audio", "download", "show", outputDir, "--feed-dir", feedRoot}, args...)...)
+		if code != 0 {
+			t.Fatalf("audio download %v exited %d:\n%s", args, code, out)
+		}
+		items := filepath.Join(outputDir, "show", "items")
+		for name, want := range map[string]string{"1-one.mp3": "/e/1/media.mp3", "2-two.mp3": "/e/2/media.mp3"} {
+			if data, _ := os.ReadFile(filepath.Join(items, name)); string(data) != want {
+				t.Errorf("audio download %v: %s = %q; want %q", args, name, data, want)
+			}
+		}
+		localCSV, _ := os.ReadFile(filepath.Join(outputDir, "show", "local.csv"))
+		if !strings.Contains(string(localCSV), "file://items/1-one.mp3") || !strings.Contains(string(localCSV), "file://items/2-two.mp3") {
+			t.Errorf("audio download %v: local.csv doesn't point at both files:\n%s", args, localCSV)
+		}
+	}
+}
+
 func TestAudioDownloadSync(t *testing.T) {
 	sizes := map[string]int{
-		"/show/001-pilot.mp3":        100,
-		"/show/002-new-episode.mp3":  200,
-		"/show/003-second.mp3":       300,
-		"/show/004-retitled.mp3":     400,
-		"/show/005-156-numbered.m4a": 500,
-		"/show/006-truncated.mp3":    600,
+		"/show/ep1.mp3": 100,
+		"/show/ep2.mp3": 200,
+		"/show/ep3.mp3": 300,
+		"/show/ep4.mp3": 400,
+		"/show/ep5.m4a": 500,
+		"/show/ep6.mp3": 600,
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n, ok := sizes[r.URL.Path]
@@ -944,9 +978,14 @@ func TestAudioDownloadSync(t *testing.T) {
 
 	feedRoot := t.TempDir()
 	outputDir := t.TempDir()
+	// Named 1-pilot.mp3 to 6-truncated.mp3, from their numbers and titles.
 	var rows []string
-	for _, name := range []string{"001-pilot.mp3", "002-new-episode.mp3", "003-second.mp3", "004-retitled.mp3", "005-156-numbered.m4a", "006-truncated.mp3"} {
-		rows = append(rows, episode("Episode "+name[:3], "Sat, 29 Jun 2002 03:00:00 GMT", srv.URL+"/show/"+name))
+	for i, title := range []string{"Pilot", "New Episode", "Second", "Retitled", "156 Numbered", "Truncated"} {
+		ext := ".mp3"
+		if i == 4 {
+			ext = ".m4a"
+		}
+		rows = append(rows, episode(title, "Sat, 29 Jun 2002 03:00:00 GMT", fmt.Sprintf("%s/show/ep%d%s", srv.URL, i+1, ext)))
 	}
 	writeFeed(t, feedRoot, "show", `{"title":"Show"}`, rows...)
 
@@ -954,12 +993,12 @@ func TestAudioDownloadSync(t *testing.T) {
 	items := filepath.Join(outputDir, "show", "items")
 	os.MkdirAll(items, 0755)
 	for name, n := range map[string]int{
-		"1-pilot.mp3":       100, // padding
-		"002-second.mp3":    300, // renumbered
-		"003-old-title.mp3": 400, // size
-		"005-numbered.m4a":  500, // title
-		"006-truncated.mp3": 10,  // wrong size: downloaded again
-		"099-removed.mp3":   7,   // not in the feed: left alone
+		"001-pilot.mp3":   100, // padding
+		"2-second.mp3":    300, // renumbered
+		"3-old-title.mp3": 400, // size
+		"5-numbered.m4a":  500, // title
+		"6-truncated.mp3": 10,  // wrong size: downloaded again
+		"099-removed.mp3": 7,   // not in the feed: left alone
 	} {
 		os.WriteFile(filepath.Join(items, name), make([]byte, n), 0644)
 	}
@@ -979,10 +1018,10 @@ func TestAudioDownloadSync(t *testing.T) {
 		t.Fatalf("dry run exited %d:\n%s", code, out)
 	}
 	for _, want := range []string{
-		"would rename 1-pilot.mp3 to 001-pilot.mp3 (padding)",
-		"would rename 002-second.mp3 to 003-second.mp3 (renumbered)",
-		"would rename 003-old-title.mp3 to 004-retitled.mp3 (size)",
-		"would rename 005-numbered.m4a to 005-156-numbered.m4a (title)",
+		"would rename 001-pilot.mp3 to 1-pilot.mp3 (padding)",
+		"would rename 2-second.mp3 to 3-second.mp3 (renumbered)",
+		"would rename 3-old-title.mp3 to 4-retitled.mp3 (size)",
+		"would rename 5-numbered.m4a to 5-156-numbered.m4a (title)",
 		"would download, not in items/",
 		"would download, 10 bytes here, 600 at its URL",
 		"099-removed.mp3 isn't in the feed, left alone",
@@ -1004,15 +1043,15 @@ func TestAudioDownloadSync(t *testing.T) {
 		t.Fatalf("sync exited %d:\n%s", code, out)
 	}
 	want := map[string]int64{
-		"001-pilot.mp3": 100, "002-new-episode.mp3": 200, "003-second.mp3": 300,
-		"004-retitled.mp3": 400, "005-156-numbered.m4a": 500, "006-truncated.mp3": 600,
+		"1-pilot.mp3": 100, "2-new-episode.mp3": 200, "3-second.mp3": 300,
+		"4-retitled.mp3": 400, "5-156-numbered.m4a": 500, "6-truncated.mp3": 600,
 		"099-removed.mp3": 7,
 	}
 	if got := listing(); !reflect.DeepEqual(got, want) {
 		t.Errorf("items/ after sync:\n got %v\nwant %v\noutput:\n%s", got, want, out)
 	}
 	localCSV, _ := os.ReadFile(filepath.Join(outputDir, "show", "local.csv"))
-	if !strings.Contains(string(localCSV), "file://items/005-156-numbered.m4a") {
+	if !strings.Contains(string(localCSV), "file://items/5-156-numbered.m4a") {
 		t.Errorf("local.csv missing a renamed episode:\n%s", localCSV)
 	}
 
@@ -1052,7 +1091,7 @@ func TestAudioDownloadSync(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "show: 5 deleted (1 episodes)") {
 		t.Errorf("--delete --force exited %d:\n%s", code, out)
 	}
-	if got := listing(); !reflect.DeepEqual(got, map[string]int64{"001-pilot.mp3": 100}) {
+	if got := listing(); !reflect.DeepEqual(got, map[string]int64{"1-pilot.mp3": 100}) {
 		t.Errorf("items/ after --delete --force: %v", got)
 	}
 	for _, args := range [][]string{{"--delete"}, {"--sync", "--force"}} {
