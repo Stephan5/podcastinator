@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"text/tabwriter"
@@ -73,7 +75,7 @@ func runStatus(ctx context.Context, feedDirAbs string, feeds []feed, remote bool
 
 	for _, f := range feeds {
 		records, err := f.records()
-		if err != nil && !os.IsNotExist(err) {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("feed %q: %w", f.slug, err)
 		}
 
