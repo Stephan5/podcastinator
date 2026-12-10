@@ -206,3 +206,27 @@ func TestReadWithoutGUIDColumn(t *testing.T) {
 		t.Errorf("header = %q", data)
 	}
 }
+
+// A write that fails partway leaves the CSV as it was, rather than empty or
+// cut short, and a write that succeeds leaves nothing behind.
+func TestWriteReplacesTheFileWhole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "feed.csv")
+	recs := []feedcsv.Record{{Title: "Ep1", Date: "Sat, 29 Jun 2002 03:00:00 GMT", URL: "https://example.com/1.mp3", GUID: "g1"}}
+	if err := feedcsv.Write(path, ',', recs); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(path)
+	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 1 {
+		t.Errorf("expected only feed.csv after a write, got %d files", len(entries))
+	}
+
+	// Something in the way of the temporary file makes the write fail.
+	os.Mkdir(path+".tmp", 0755)
+	os.WriteFile(filepath.Join(path+".tmp", "x"), nil, 0644)
+	if err := feedcsv.Write(path, ',', nil); err == nil {
+		t.Fatal("expected Write to fail")
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Errorf("a failed write changed feed.csv:\n%s", after)
+	}
+}

@@ -24,6 +24,8 @@ Newest first. A release's description on GitHub is its section here.
 
 * **`import` and `update` keep episodes that share a date in the source's order.** When a show published several episodes with the same date, as when a whole season goes up at once, they could land in `feed.csv` in a shuffled order, and be numbered and named that way. They now keep the order the source lists them in, oldest first. Feeds already imported are unchanged; fix the order in `feed.csv` by hand if it's wrong.
 
+* A `feed.csv` is no longer left empty or cut short if writing it fails partway, as on a full disk. It's written to `feed.csv.tmp` first and swapped in once complete, so the episodes and their GUIDs survive.
+
 ## 0.24.0
 
 ### Added
