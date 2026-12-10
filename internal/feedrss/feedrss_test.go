@@ -1079,3 +1079,31 @@ func TestBuildItunesTypeAndEpisodeNumbers(t *testing.T) {
 	}
 	assertContains(t, src, "<title>2002-06-29</title>\n      <itunes:episode>1</itunes:episode>")
 }
+
+// A description that isn't valid XML would break the whole feed in apps, so
+// Build refuses it, naming the episode, before sending any HEAD requests.
+func TestBuildRejectsInvalidDescription(t *testing.T) {
+	opts := feedrss.FeedOptions{
+		Title:    "Test",
+		FeedURL:  "https://podcasts.example.com/test/feed.xml",
+		ImageURL: "https://podcasts.example.com/test/image.jpg",
+		ContentLengthFetcher: func(string) (string, error) {
+			t.Error("Build sent a HEAD request before checking descriptions")
+			return "1", nil
+		},
+	}
+	records := []feedcsv.Record{
+		{Title: "Fine", Description: "Q&amp;A &lt;p&gt;", Date: "Sat, 29 Jun 2002 03:00:00 GMT", URL: "https://example.com/1.mp3"},
+		{Title: "Raw", Description: "Q&A", Date: "Sun, 30 Jun 2002 03:00:00 GMT", URL: "https://example.com/2.mp3"},
+	}
+	_, err := feedrss.Build(opts, records, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), `item 2 ("Raw")`) {
+		t.Fatalf("Build error = %v; want one naming item 2", err)
+	}
+
+	records = records[:1]
+	opts.ContentLengthFetcher = mockFetcher("1")
+	if _, err := feedrss.Build(opts, records, io.Discard); err != nil {
+		t.Errorf("Build rejected an escaped description: %v", err)
+	}
+}
