@@ -364,6 +364,7 @@ body.locked { overflow: hidden; }
     if (!canModal) { panel.scrollIntoView({ behavior: 'smooth' }); return; }
     if (panel.open) panel.close();
     panel.classList.add('modal');
+    panel.style.transition = panel.style.transform = '';
     document.body.classList.add('locked');
     panel.showModal();
     panel.scrollTop = 0;
@@ -388,6 +389,7 @@ body.locked { overflow: hidden; }
   panel.addEventListener('close', function () {
     if (panel.open) return;
     panel.classList.remove('modal');
+    panel.style.transition = panel.style.transform = '';
     document.body.classList.remove('locked');
     if (narrow.matches) select(null);
     else panel.show();
@@ -396,6 +398,38 @@ body.locked { overflow: hidden; }
   panel.addEventListener('click', function (e) {
     if (e.target === panel && panel.classList.contains('modal')) panel.close();
   });
+
+  // The sheet can be swiped down to dismiss once it's scrolled to the top.
+  // A swipe that starts upwards scrolls it as usual.
+  var startY = null, startT = 0, dy = 0, dragging = false;
+  panel.addEventListener('touchstart', function (e) {
+    var top = panel.classList.contains('modal') && panel.scrollTop <= 0 && e.touches.length === 1;
+    startY = top ? e.touches[0].clientY : null;
+    startT = e.timeStamp;
+    dy = 0;
+    dragging = false;
+  }, { passive: true });
+  panel.addEventListener('touchmove', function (e) {
+    if (startY === null) return;
+    dy = Math.max(e.touches[0].clientY - startY, 0);
+    if (!dragging && e.touches[0].clientY < startY) { startY = null; return; }
+    dragging = true;
+    e.preventDefault();
+    panel.style.transition = 'none';
+    panel.style.transform = 'translateY(' + dy + 'px)';
+  }, { passive: false });
+  function release(e) {
+    if (!dragging) { startY = null; return; }
+    var fling = dy / (e.timeStamp - startT) > 0.5 && dy > 24;
+    var away = e.type === 'touchend' && (fling || dy > panel.offsetHeight / 4);
+    startY = null;
+    dragging = false;
+    panel.style.transition = 'transform 0.2s ease-out';
+    panel.style.transform = away ? 'translateY(100%)' : '';
+    if (away) setTimeout(function () { panel.close(); }, 200);
+  }
+  panel.addEventListener('touchend', release);
+  panel.addEventListener('touchcancel', release);
 
   document.addEventListener('click', function (e) {
     var pick = e.target.closest('[aria-controls="panel"]');
