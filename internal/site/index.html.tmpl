@@ -112,7 +112,7 @@ footer { display: flex; align-items: flex-start; gap: 16px 56px; margin-top: 64p
 .made:hover { color: var(--amber); }
 .sign { display: flex; display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; line-height: 1; color: var(--text); }
 .sign svg { flex: none; width: 24px; height: 24px; color: var(--amber); }
-.fine { flex: 1; min-width: 0; margin: 0; }
+.fine { flex: 1; min-width: 0; margin: 0; text-wrap: pretty; }
 
 @media (max-width: 899px) {
   .wrap { padding: 40px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left)); }
@@ -249,7 +249,7 @@ body.locked { overflow: hidden; }
 </div>
 </div>
 {{- with .Website}}
-<a class="website" href="{{.}}" rel="noopener noreferrer">Website<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a>
+<a class="website" href="{{.}}" target="_blank" rel="noopener noreferrer">Website<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a>
 {{- end}}
 </article>
 {{- end}}
@@ -260,7 +260,7 @@ body.locked { overflow: hidden; }
 <footer>
 <div class="who">
 <div class="sign"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="26" height="18" rx="3.5" stroke-width="2"/><circle cx="11" cy="14.5" r="3" stroke-width="2"/><circle cx="21" cy="14.5" r="3" stroke-width="2"/><path d="M11 11.5h10M7.5 25l1.8-3.6h13.4l1.8 3.6" stroke-width="2"/></svg>{{curl .Title}}</div>
-<a class="made" href="https://github.com/Stephan5/podcastinator">Made with podcastinator</a>
+<a class="made" href="https://github.com/Stephan5/podcastinator" target="_blank" rel="noopener noreferrer">Made with podcastinator</a>
 </div>
 <p class="fine">Any podcast app that can add a show by its URL can follow these feeds: copy the URL and look for “Add by URL” or similar.</p>
 </footer>

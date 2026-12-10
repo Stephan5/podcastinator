@@ -6,7 +6,11 @@ Newest first. A release's description on GitHub is its section here.
 
 ### Changed
 
-* The index page has a double line under its heading and above its footer, and the link preview card has one under its description. Apostrophes in titles are no longer swapped for curly ones. Publish again to get it; the card is re-uploaded once, since its drawing changed.
+* The index page has a double line under its heading and above its footer.
+* The link preview card has a double line under its description.
+* The index page's footer text wraps in balanced lines.
+* “Made with podcastinator” and each show's “Website” link open in a new tab.
+* Apostrophes in titles are no longer swapped for curly ones.
 
 ## 0.21.0
 
