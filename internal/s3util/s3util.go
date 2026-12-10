@@ -167,16 +167,23 @@ func optional(s string) *string {
 	return aws.String(s)
 }
 
-// Move copies an object to dstBucket/dstKey, then deletes the original.
-func (c *Client) Move(ctx context.Context, srcBucket, srcKey, dstBucket, dstKey string) error {
-	copySource := fmt.Sprintf("%s/%s", srcBucket, srcKey)
+// Copy copies an object to dstBucket/dstKey.
+func (c *Client) Copy(ctx context.Context, srcBucket, srcKey, dstBucket, dstKey string) error {
 	_, err := c.svc.CopyObject(ctx, &s3.CopyObjectInput{
 		Bucket:     aws.String(dstBucket),
 		Key:        aws.String(dstKey),
-		CopySource: aws.String(copySource),
+		CopySource: aws.String(srcBucket + "/" + srcKey),
 	})
 	if err != nil {
 		return fmt.Errorf("copy s3://%s/%s → s3://%s/%s: %w", srcBucket, srcKey, dstBucket, dstKey, err)
+	}
+	return nil
+}
+
+// Move copies an object to dstBucket/dstKey, then deletes the original.
+func (c *Client) Move(ctx context.Context, srcBucket, srcKey, dstBucket, dstKey string) error {
+	if err := c.Copy(ctx, srcBucket, srcKey, dstBucket, dstKey); err != nil {
+		return err
 	}
 	if err := c.Delete(ctx, srcBucket, srcKey); err != nil {
 		return fmt.Errorf("delete original s3://%s/%s after copy: %w", srcBucket, srcKey, err)

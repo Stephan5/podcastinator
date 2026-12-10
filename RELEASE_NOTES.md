@@ -14,6 +14,8 @@ Newest first. A release's description on GitHub is its section here.
 
 * **`audio download` names files the way `audio upload` does, so it keeps every episode.** Files were named after the end of their URL, so on hosts that call every episode `media.mp3`, each download overwrote the last, `--sync` only fetched the first, and `local.csv` pointed every episode at that one file. Each file is now named from the episode's number and title (`001-episode-title.mp3`), as it is in the bucket. Nothing changes for self-hosted feeds. For a download of a feed that isn't self-hosted, run `audio download <feed> <dir> --sync`: it renames the files it can match by size and downloads the rest.
 
+* **`audio upload` no longer loses audio when it moves episodes around the bucket.** An episode taken from another feed's folder is now copied, not moved, so that feed doesn't lose it. An episode is no longer moved onto a name another episode's audio still has, which could happen when two episodes share a title and a new one is added before them. That episode stays where it is with a warning, and running `audio upload` again moves it once the name is free.
+
 ## 0.24.0
 
 ### Added

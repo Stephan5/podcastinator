@@ -1471,6 +1471,82 @@ func TestAudioPruneRecognisesPublicURLs(t *testing.T) {
 	}
 }
 
+// TestAudioUploadMovesSafely checks audio upload copies, rather than moves,
+// an episode it finds in another feed's folder, and never moves an episode onto
+// another's audio. Here a second "Bonus" was added, so each bonus episode's
+// new name is the name the next one has now.
+func TestAudioUploadMovesSafely(t *testing.T) {
+	bucket := s3TestBucket(t)
+	prefix := fmt.Sprintf("it-move-%d", os.Getpid())
+	cdn := fakeCDN(t, bucket)
+
+	cfg, err := config.LoadDefaultConfig(context.Background(), config.WithRegion("eu-west-2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := s3.NewFromConfig(cfg, func(o *s3.Options) { o.UsePathStyle = true })
+	objects := map[string]string{
+		"example-show/001-ep1.mp3": "example-show's ep1",
+		"my-feed/1-bonus.mp3":      "first bonus",
+		"my-feed/2-bonus.mp3":      "second bonus",
+	}
+	for key, body := range objects {
+		if _, err := client.PutObject(context.Background(), &s3.PutObjectInput{
+			Bucket: aws.String(bucket),
+			Key:    aws.String(prefix + "/" + key),
+			Body:   strings.NewReader(body),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(key string) string {
+		out, err := client.GetObject(context.Background(), &s3.GetObjectInput{
+			Bucket: aws.String(bucket),
+			Key:    aws.String(prefix + "/" + key),
+		})
+		if err != nil {
+			return ""
+		}
+		defer out.Body.Close()
+		data, _ := io.ReadAll(out.Body)
+		return string(data)
+	}
+
+	feedRoot := t.TempDir()
+	os.WriteFile(filepath.Join(feedRoot, "hosting.json"), []byte(fmt.Sprintf(
+		`{"bucket":%q,"region":"eu-west-2","prefix":%q,"public_url":%q}`, bucket, prefix, cdn.URL)), 0644)
+	base := cdn.URL + "/" + prefix + "/"
+	writeFeed(t, feedRoot, "my-feed", `{"title":"My Feed"}`,
+		episode("Ep1", "Sat, 29 Jun 2002 03:00:00 GMT", base+"example-show/001-ep1.mp3"),
+		episode("Bonus", "Sat, 06 Jul 2002 03:00:00 GMT", base+"my-feed/1-bonus.mp3"),
+		episode("Bonus", "Sat, 13 Jul 2002 03:00:00 GMT", base+"my-feed/2-bonus.mp3"))
+
+	out, code := run("audio", "upload", "my-feed", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("audio upload exited %d:\n%s", code, out)
+	}
+	if got := get("example-show/001-ep1.mp3"); got != "example-show's ep1" {
+		t.Errorf("example-show's episode was taken from it: %q\n%s", got, out)
+	}
+	if got := get("my-feed/1-ep1.mp3"); got != "example-show's ep1" {
+		t.Errorf("my-feed/1-ep1.mp3 = %q; want a copy of example-show's episode\n%s", got, out)
+	}
+	if !strings.Contains(out, "2-bonus.mp3 holds other audio") {
+		t.Errorf("expected the first bonus episode to be left where it was:\n%s", out)
+	}
+
+	// The second bonus episode has moved out of the way, so a rerun moves the first.
+	out, code = run("audio", "upload", "my-feed", "--feed-dir", feedRoot)
+	if code != 0 {
+		t.Fatalf("second audio upload exited %d:\n%s", code, out)
+	}
+	for key, want := range map[string]string{"my-feed/2-bonus.mp3": "first bonus", "my-feed/3-bonus.mp3": "second bonus"} {
+		if got := get(key); got != want {
+			t.Errorf("%s = %q; want %q\n%s", key, got, want, out)
+		}
+	}
+}
+
 // TestAudioUploadResumes checks a failed upload keeps the episodes it
 // finished, a rerun doesn't download episodes already in the bucket, and a
 // download that drops partway is retried.

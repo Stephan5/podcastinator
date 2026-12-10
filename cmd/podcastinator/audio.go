@@ -51,7 +51,9 @@ are under public_url from hosting.json.
 
   - already at its destination: skipped
   - at its destination, but by its S3 URL: pointed at its public URL
-  - elsewhere in the bucket: moved
+  - elsewhere in its own folder in the bucket: moved, unless another
+    episode's audio is at its destination
+  - in another feed's folder in the bucket: copied, so that feed keeps it
   - a remote http(s) URL: downloaded and uploaded, unless already uploaded
   - a local file:// URL (relative to the feed directory): uploaded
 
@@ -208,12 +210,33 @@ func runAudioUpload(ctx context.Context, f feed, host *hosting.Config, arch *arc
 			newURL = httpDstURL
 
 		case inBucket:
-			action("already in the bucket, moving it to its destination")
+			// Another feed's episode stays where it is, so that feed keeps it.
+			ownFolder := strings.HasPrefix(srcKey, keyRoot)
+			if ownFolder {
+				action("already in the bucket, moving it to its destination")
+			} else {
+				action("in another feed's folder in the bucket, copying it to its destination")
+			}
 			if err := s3util.ValidateURL(encodedSrc); err != nil {
 				return 0, fmt.Errorf("validate src URL %s: %w", encodedSrc, err)
 			}
-			if err := s3Client.Move(ctx, bucket, srcKey, bucket, dstKey); err != nil {
-				fmt.Printf("  Warning: move failed: %v. Keeping its original URL.\n", err)
+			// Another episode can have the name this one is moving to, as when
+			// two share a title and one is added before them: copying over it
+			// would lose its audio.
+			taken, err := holdsOtherAudio(ctx, s3Client, bucket, srcKey, dstKey)
+			if err != nil {
+				return 0, err
+			}
+			transfer := s3Client.Copy
+			if ownFolder {
+				transfer = s3Client.Move
+			}
+			if taken {
+				fmt.Printf("  Warning: %s holds other audio, so this episode stays at its original URL. "+
+					"Run audio upload again once that episode has moved.\n", dstFilename)
+				newURL = encodedSrc
+			} else if err := transfer(ctx, bucket, srcKey, bucket, dstKey); err != nil {
+				fmt.Printf("  Warning: %v. Keeping its original URL.\n", err)
 				newURL = encodedSrc
 			} else {
 				if err := s3util.ValidateURL(httpDstURL); err != nil {
@@ -356,6 +379,18 @@ func finishArchive(f feed, arch *archiver, archiveDir string, records []feedcsv.
 			f.slug, missing, f.slug, arch.shown)
 	}
 	return nil
+}
+
+// holdsOtherAudio reports whether dstKey is an object that isn't a copy of
+// srcKey, by ETag. A copy is left by an earlier move that stopped before
+// deleting the original.
+func holdsOtherAudio(ctx context.Context, client *s3util.Client, bucket, srcKey, dstKey string) (bool, error) {
+	dstETag, err := client.ETag(ctx, bucket, dstKey)
+	if err != nil || dstETag == "" {
+		return false, err
+	}
+	srcETag, err := client.ETag(ctx, bucket, srcKey)
+	return srcETag != dstETag, err
 }
 
 // haveFile reports whether path is a file of size bytes, or when size is
